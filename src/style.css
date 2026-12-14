@@ -55,7 +55,7 @@ button, select, input { font: inherit; color: inherit; }
 .song-picker[open] summary { border-color: var(--muted); background: #f6f7fd; }
 .song-picker[open] summary::after { transform: translateY(2px) rotate(225deg); }
 .song-panel {
-  position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: 15em;
+  position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: 18em;
   max-height: min(45vh, 22rem); overflow: auto; padding: 6px;
   border: 1px solid var(--line); border-radius: 14px; background: white;
   box-shadow: 0 6px 20px rgb(86 100 154 / 12%);
@@ -64,7 +64,7 @@ button, select, input { font: inherit; color: inherit; }
 .song-panel button {
   display: block; width: 100%; text-align: left; padding: 7px 10px;
   color: #52699d; background: transparent; border: 0; border-radius: 8px;
-  overflow-wrap: anywhere; cursor: pointer;
+  overflow-wrap: anywhere; text-wrap: balance; cursor: pointer;
 }
 .song-panel button:hover, .song-panel button:focus-visible { background: #f0effa; }
 .song-picker :focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
@@ -166,6 +166,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12
 @media (max-width: 700px) {
   :root { --text: 15px; }
   .top h1 { font-size: 40px; }
+  .song-panel { width: min(15em, 50vw + 3.5em); }
   .top { padding-top: 20px; }
   .top .home { position: static; width: 160px; margin-bottom: 10px; }
   .keyboard { height: 170px; min-width: 1300px; }
