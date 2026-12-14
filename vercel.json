@@ -1,7 +1,28 @@
 {
   "buildCommand": "npm run build",
   "rewrites": [
-    { "source": "/piano/(.*)", "destination": "/$1" },
-    { "source": "/piano", "destination": "/index.html" }
+    {
+      "source": "/piano/(.*)",
+      "destination": "/$1"
+    },
+    {
+      "source": "/piano",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
+        },
+        {
+          "key": "Cross-Origin-Embedder-Policy",
+          "value": "credentialless"
+        }
+      ]
+    }
   ]
 }

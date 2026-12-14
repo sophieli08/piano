@@ -84,6 +84,8 @@ input[type=range] { accent-color: var(--ink); }
   padding: 10px 14px; border: 1px solid var(--line); border-radius: 18px;
 }
 .transport[hidden] { display: none; }
+#practice[aria-pressed="true"] { background: #f0effa; border-color: var(--you); }
+.practice-feedback { color: var(--key-ink); text-align: center; }
 #play { width: 44px; }
 #seek { flex: 1 1 220px; min-width: 160px; }
 .time { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 80px; }

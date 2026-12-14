@@ -9,7 +9,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 else
   checksum() { shasum -a 256 "$@"; }
 fi
-build_id=$(checksum "$0" | cut -d ' ' -f 1)
+build_id=$(cat "$0" scripts/pdf-worker.patch | checksum | cut -d ' ' -f 1)
 if [ -f "$output/build-id" ] && [ "$(cat "$output/build-id")" = "$build_id" ]; then exit 0; fi
 cache="$root/node_modules/.cache/piano-pdf/$revision"
 mkdir -p "$cache" "$output/models"
@@ -25,11 +25,17 @@ download() {
 
 download "https://codeload.github.com/pllopis/pdf2music/tar.gz/$revision" reader.tar.gz 738f88a1ff4f664e7ba0cfcee0d9b6c2d14486a526f2c721377d7f41020f8a5a
 tar -xzf reader.tar.gz
-cd "pdf2music-$revision/webapp"
+cd "pdf2music-$revision"
+git apply "$root/scripts/pdf-worker.patch"
+cd webapp
 npm ci --include=dev --no-audit --no-fund
 cat > worker.config.mjs <<'CONFIG'
 export default {
   base: "/piano/pdf-reader/",
+  resolve: {
+    alias: [{ find: /^onnxruntime-web$/, replacement: "onnxruntime-web/wasm" }],
+    conditions: ["onnxruntime-web-use-extern-wasm", "browser", "module", "production"],
+  },
   build: {
     target: "esnext",
     modulePreload: false,
@@ -39,7 +45,7 @@ export default {
 CONFIG
 VITE_MODEL_BASE_URL=/piano/pdf-reader/models/ ./node_modules/.bin/vite build --config worker.config.mjs
 cp -R dist/. "$output"
-cp "$cache/reader.tar.gz" "$output/reader-source.tar.gz"
+tar -czf "$output/reader-source.tar.gz" -C "$cache" --exclude=node_modules --exclude=dist "pdf2music-$revision"
 download https://www.gnu.org/licenses/agpl-3.0.txt "$output/COPYING.txt" 0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0
 
 release=https://github.com/liebharc/homr/releases/download/onnx_checkpoints

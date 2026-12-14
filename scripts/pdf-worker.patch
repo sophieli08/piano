@@ -1,0 +1,84 @@
+--- a/webapp/src/worker/worker.ts
++++ b/webapp/src/worker/worker.ts
+@@ -1,4 +1,5 @@
+ import * as ort from "onnxruntime-web/wasm";
++import runtimeUrl from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
+ import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
+ import * as pdfjs from "pdfjs-dist";
+ import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+@@ -40,11 +41,10 @@
+   }
+ }
+
+-// The page is not cross-origin isolated, so SharedArrayBuffer (and with it
+-// multi-threaded wasm) is unavailable.
+-ort.env.wasm.numThreads = 1;
++// Use a few CPU cores for recognition while keeping the page responsive.
++ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+ ort.env.wasm.proxy = false;
+-ort.env.wasm.wasmPaths = { wasm: wasmUrl };
++ort.env.wasm.wasmPaths = { wasm: wasmUrl, mjs: new URL(runtimeUrl, self.location.href).href };
+
+ // The "?v=2" is a one-time cache buster: browsers that fetched this module
+ // while it was (mistakenly) served as application/octet-stream cached that
+@@ -125,33 +125,20 @@
+ async function loadModels(onProgress: (msg: string, pct?: number) => void) {
+   const urls = getModelUrls();
+
+-  onProgress("Loading segnet model...", 0);
+-  const segnetData = await fetchModelFromZip(
+-    MODEL_NAMES.segnet,
+-    urls.segnet,
+-    MODEL_NAMES.segnet,
+-    (loaded, total) =>
+-      onProgress("Downloading segnet...", total ? loaded / total / 3 : 0)
+-  );
+-
+-  onProgress("Loading encoder model...", 0.33);
+-  const encoderData = await fetchModelFromZip(
+-    MODEL_NAMES.encoder,
+-    urls.encoder,
+-    MODEL_NAMES.encoder,
+-    (loaded, total) =>
+-      onProgress("Downloading encoder...", total ? 0.33 + loaded / total / 3 : 0.33)
+-  );
+-
+-  onProgress("Loading decoder model...", 0.66);
+-  const decoderData = await fetchModelFromZip(
+-    MODEL_NAMES.decoder,
+-    urls.decoder,
+-    MODEL_NAMES.decoder,
+-    (loaded, total) =>
+-      onProgress("Downloading decoder...", total ? 0.66 + loaded / total / 3 : 0.66)
+-  );
+-
++  const names = [MODEL_NAMES.segnet, MODEL_NAMES.encoder, MODEL_NAMES.decoder];
++  const sources = [urls.segnet, urls.encoder, urls.decoder];
++  const fractions = [0, 0, 0];
++  function report(i: number, fraction: number) {
++    fractions[i] = fraction;
++    onProgress("Loading recognition models...", 0.95 * fractions.reduce((a, b) => a + b) / 3);
++  }
++  const [segnetData, encoderData, decoderData] = await Promise.all(names.map(async (name, i) => {
++    const bytes = await fetchModelFromZip(name, sources[i], name, (loaded, total) => {
++      if (total) report(i, loaded / total);
++    });
++    report(i, 1);
++    return bytes;
++  }));
+   onProgress("Creating inference sessions...", 0.95);
+   await pipeline!.loadModels(segnetData, encoderData, decoderData);
+   modelsLoaded = true;
+@@ -180,12 +167,6 @@
+     const onProgress = (message: string) => post({ type: "progress", message });
+
+     const image = await renderPdf(data.pdfData, onProgress);
+-    const preview = new Uint8Array(image.data).buffer;
+-    post(
+-      { type: "image_ready", data: { imageData: preview, width: image.width, height: image.height } },
+-      [preview]
+-    );
+-
+     const musicxml = await pipeline!.processImage(
+       new Uint8Array(image.data.buffer),
+       image.width,

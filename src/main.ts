@@ -6,6 +6,7 @@ import { forgetSong, getSong, listSongs, saveSong } from "./library";
 import { noteName } from "./noteNames";
 import { parseMidi } from "./parse/midi";
 import { Player } from "./player";
+import { MicPractice } from "./practice";
 import type { SheetCursor } from "./sheet";
 import type { Hand, Song } from "./types";
 
@@ -48,6 +49,7 @@ const keyboard = new Keyboard(
 );
 
 function userDown(midi: number) {
+  if (practice.active) return;
   unlockAudio();
   keyboard.press(midi, "you");
   noteOn(midi);
@@ -77,6 +79,21 @@ const player = new Player(sampler, {
   cursor: (i) => sheetCursor?.goTo(i),
   stopped: () => (ui.play.textContent = "▶"),
 });
+
+const practiceButton = $<HTMLButtonElement>("practice");
+const practice = new MicPractice(practiceButton, $("practice-feedback"), beat => player.seek(beat));
+practiceButton.addEventListener("click", () => {
+  if (practice.active) return practice.stop();
+  if (!song) return;
+  player.pause();
+  ui.play.textContent = "▶";
+  const notes = song.notes.filter(note => player.sound[note.hand]);
+  void practice.start(notes, player.position >= song.length ? 0 : player.position);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && practice.active) practice.stop();
+});
+window.addEventListener("pagehide", () => practice.stop());
 
 function showNow() {
   const byHand = (h: Hand) =>
@@ -114,6 +131,7 @@ cancelPdf.addEventListener("click", () => {
 
 /** Load a file. Uploads (`save`) are also remembered under "your songs". */
 async function loadFile(file: File, save = false, libraryName = file.name) {
+  practice.stop();
   currentLoad?.abort();
   const request = new AbortController();
   currentLoad = request;
@@ -126,10 +144,19 @@ async function loadFile(file: File, save = false, libraryName = file.name) {
   try {
     player.stop();
     let playable = file;
+    let pdfHash: string | undefined;
     if (isPdf) {
-      const { recognizePdf } = await import("./parse/pdf");
+      pdfMessage.textContent = "checking saved scores…";
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      pdfHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const cached = await getSong(libraryName);
       request.signal.throwIfAborted();
-      playable = await recognizePdf(file, request.signal, (message) => { pdfMessage.textContent = message; });
+      if (cached?.pdfHash === pdfHash && cached.playbackName) {
+        playable = new File([cached.file], cached.playbackName);
+      } else {
+        const { recognizePdf } = await import("./parse/pdf");
+        playable = await recognizePdf(file, request.signal, (message) => { pdfMessage.textContent = message; });
+      }
     }
     let nextSong: Song;
     let nextCursor: SheetCursor | undefined;
@@ -152,10 +179,11 @@ async function loadFile(file: File, save = false, libraryName = file.name) {
     request.signal.throwIfAborted();
     if (isPdf || /\.pdf$/i.test(libraryName)) nextSong.title = libraryName.replace(/\.pdf$/i, "");
     if (save) {
-      await saveSong({ name: libraryName, title: nextSong.title, file: playable, playbackName: playable.name, added: Date.now() });
+      await saveSong({ name: libraryName, title: nextSong.title, file: playable, playbackName: playable.name, pdfHash, added: Date.now() });
       await refreshMine();
     }
     request.signal.throwIfAborted();
+    practice.stop();
     ui.sheet.replaceChildren(...(scoreContainer ? [scoreContainer] : []));
     ui.sheet.hidden = !scoreContainer;
     scoreContainer = undefined;
@@ -276,6 +304,7 @@ window.addEventListener("drop", (e) => {
 // ---- transport controls ----
 function togglePlay() {
   if (!song) return;
+  practice.stop();
   unlockAudio();
   if (player.playing) {
     player.pause();
@@ -286,16 +315,16 @@ function togglePlay() {
   }
 }
 ui.play.addEventListener("click", togglePlay);
-ui.restart.addEventListener("click", () => player.seek(loopFrom ?? 0));
+ui.restart.addEventListener("click", () => { practice.stop(); player.seek(loopFrom ?? 0); });
 window.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !(e.target as HTMLElement).matches("input[type=text], input[type=checkbox], textarea")) {
+  if (e.code === "Space" && !(e.target as HTMLElement).matches("input[type=text], input[type=checkbox], textarea, #practice")) {
     e.preventDefault();
     togglePlay();
   }
 });
 
 let scrubbing = false;
-ui.seek.addEventListener("input", () => (scrubbing = true));
+ui.seek.addEventListener("input", () => { practice.stop(); scrubbing = true; });
 ui.seek.addEventListener("change", () => {
   scrubbing = false;
   player.seek((Number(ui.seek.value) / 1000) * player.length);
@@ -309,6 +338,7 @@ ui.speed.addEventListener("input", () => {
 
 for (const [btn, hand] of [[ui.rh, "right"], [ui.lh, "left"]] as const) {
   btn.addEventListener("click", () => {
+    practice.stop();
     player.sound[hand] = !player.sound[hand];
     btn.setAttribute("aria-pressed", String(player.sound[hand]));
   });

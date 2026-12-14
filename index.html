@@ -13,7 +13,7 @@
 </head>
 <body>
   <header class="top">
-    <a class="home" href="https://www.sophieli.dev/" aria-label="Sophie Li, home">
+    <a class="home" href="https://www.sophieli.dev/" target="_blank" rel="noopener" aria-label="Sophie Li, home">
       <img src="https://www.sophieli.dev/assets/name.png" alt="" width="746" height="240">
     </a>
     <h1>piano ♪</h1>
@@ -55,6 +55,7 @@
     <section id="transport" class="transport" aria-label="playback" hidden>
       <button id="play" class="btn" type="button" aria-label="play">▶</button>
       <button id="restart" class="btn" type="button" aria-label="restart">⟲</button>
+      <button id="practice" class="btn" type="button" aria-pressed="false" aria-describedby="practice-feedback">practice with mic</button>
       <input id="seek" type="range" min="0" max="1000" value="0" aria-label="position">
       <span id="time" class="time">0 / 0</span>
 
@@ -75,6 +76,7 @@
       </div>
     </section>
 
+    <p id="practice-feedback" class="practice-feedback" role="status" hidden></p>
     <section id="sheet" class="sheet" hidden></section>
 
     <div class="now" aria-live="off"><span id="now"></span></div>

@@ -31,11 +31,11 @@ export async function unlockAudio() {
 
 // Before the samples finish downloading, Tone throws on any trigger, so stay silent until then.
 export const noteOn = (midi: number, velocity = 0.8, time?: number) => {
-  if (sampler.loaded) sampler.triggerAttack(noteName(midi), time, velocity);
+  if (sampler.loaded) sampler.triggerAttack(noteName(midi), time ?? Tone.immediate(), velocity);
 };
 
 export const noteOff = (midi: number, time?: number) => {
-  if (sampler.loaded) sampler.triggerRelease(noteName(midi), time);
+  if (sampler.loaded) sampler.triggerRelease(noteName(midi), time ?? Tone.immediate());
 };
 
 export const stopAll = () => sampler.releaseAll();

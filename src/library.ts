@@ -8,6 +8,7 @@ export interface SavedSong {
   title: string;
   file: Blob;
   playbackName?: string; // for PDF uploads, file contains the recognized MusicXML
+  pdfHash?: string;
   added: number;
 }
 
