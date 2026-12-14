@@ -12,7 +12,7 @@ import type { Hand, Song } from "./types";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const ui = {
   file: $<HTMLInputElement>("file"),
-  demo: $<HTMLSelectElement>("demo"),
+  songs: $<HTMLDetailsElement>("songs"),
   title: $("title"),
   forget: $<HTMLButtonElement>("forget"),
   mine: $("mine"),
@@ -150,29 +150,61 @@ ui.file.addEventListener("change", () => {
   ui.file.value = "";
 });
 
-ui.demo.addEventListener("change", async () => {
-  const [kind, name] = ui.demo.value.split(/:(.*)/s);
-  ui.demo.value = "";
-  if (kind === "demo") {
-    const res = await fetch(`${import.meta.env.BASE_URL}songs/${name}`);
-    loadFile(new File([await res.blob()], name));
-  } else if (kind === "mine") {
-    const saved = await getSong(name);
-    if (saved) loadFile(new File([saved.file], saved.name));
+const songTrigger = ui.songs.querySelector("summary")!;
+function dismissSongs() {
+  ui.songs.open = false;
+  songTrigger.focus({ preventScroll: true });
+}
+
+ui.songs.addEventListener("click", async (event) => {
+  const choice = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+  if (!choice) return;
+  dismissSongs();
+  const { demo, saved } = choice.dataset;
+  try {
+    if (demo) {
+      const res = await fetch(`${import.meta.env.BASE_URL}songs/${demo}`);
+      if (!res.ok) throw new Error("demo unavailable");
+      await loadFile(new File([await res.blob()], demo));
+    } else if (saved) {
+      const song = await getSong(saved);
+      if (!song) throw new Error("saved song unavailable");
+      await loadFile(new File([song.file], song.name));
+    }
+  } catch {
+    ui.status.textContent = "couldn't open that song. try choosing it again.";
   }
+});
+
+function dismissOutsideSongs(event: Event) {
+  if (!ui.songs.contains(event.target as Node)) ui.songs.open = false;
+}
+document.addEventListener("pointerdown", dismissOutsideSongs);
+document.addEventListener("focusin", dismissOutsideSongs);
+ui.songs.addEventListener("keydown", (event) => {
+  if (ui.songs.open || event.key === " ") event.stopPropagation();
+  if (event.key === "Escape" && ui.songs.open) dismissSongs();
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  ui.songs.open = true;
+  const choices = [...ui.songs.querySelectorAll("button")];
+  const index = choices.indexOf(document.activeElement as HTMLButtonElement);
+  const next = event.key === "ArrowDown" ? (index + 1) % choices.length : Math.max(0, index) - 1;
+  choices.at(next)?.focus();
 });
 
 async function refreshMine() {
   const songs = await listSongs().catch(() => []);
   ui.mine.replaceChildren(
     ...songs.map((s) => {
-      const o = document.createElement("option");
-      o.value = `mine:${s.name}`;
-      o.textContent = s.title;
-      return o;
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.dataset.saved = s.name;
+      choice.textContent = s.title;
+      return choice;
     }),
   );
-  ui.mine.hidden = songs.length === 0;
+  $("saved-songs").hidden = songs.length === 0;
 }
 refreshMine();
 

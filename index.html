@@ -26,14 +26,20 @@
         upload sheet music
       </label>
       <span class="or">or try</span>
-      <select id="demo" aria-label="songs">
-        <option value="">a song…</option>
-        <optgroup label="demos">
-          <option value="demo:ode-to-joy.musicxml">ode to joy (sheet music)</option>
-          <option value="demo:ode-to-joy.mid">ode to joy (midi)</option>
-        </optgroup>
-        <optgroup id="mine" label="your songs (saved in this browser)" hidden></optgroup>
-      </select>
+      <details id="songs" class="song-picker">
+        <summary class="btn" aria-label="Choose a song">a song…</summary>
+        <div class="song-panel">
+          <div role="group" aria-labelledby="demos-label">
+            <p id="demos-label">demos</p>
+            <button type="button" data-demo="ode-to-joy.musicxml">ode to joy (sheet music)</button>
+            <button type="button" data-demo="ode-to-joy.mid">ode to joy (midi)</button>
+          </div>
+          <div id="saved-songs" role="group" aria-labelledby="saved-label" hidden>
+            <p id="saved-label">your songs (saved in this browser)</p>
+            <div id="mine"></div>
+          </div>
+        </div>
+      </details>
       <span class="formats">MusicXML (.musicxml, .xml, .mxl) or MIDI (.mid) · free scores on musescore.com &amp; imslp.org</span>
     </section>
 

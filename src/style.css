@@ -42,7 +42,33 @@ button, select, input { font: inherit; color: inherit; }
 .toggle[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
 .toggle.right[aria-pressed="true"] { border-color: var(--right); }
 .toggle.left[aria-pressed="true"] { border-color: var(--left); }
-select { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; background: #fff; }
+.song-picker { position: relative; }
+.song-picker summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px;
+  padding: 8px 16px; min-width: 9em; list-style: none;
+}
+.song-picker summary::-webkit-details-marker { display: none; }
+.song-picker summary::after {
+  content: ""; width: 6px; height: 6px; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
+}
+.song-picker[open] summary { border-color: var(--muted); background: #f6f7fd; }
+.song-picker[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.song-panel {
+  position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: 15em;
+  max-height: min(45vh, 22rem); overflow: auto; padding: 6px;
+  border: 1px solid var(--line); border-radius: 14px; background: white;
+  box-shadow: 0 6px 20px rgb(86 100 154 / 12%);
+}
+.song-panel p { font-size: .88em; color: #67779b; padding: 6px 10px 2px; }
+.song-panel button {
+  display: block; width: 100%; text-align: left; padding: 7px 10px;
+  color: #52699d; background: transparent; border: 0; border-radius: 8px;
+  overflow-wrap: anywhere; cursor: pointer;
+}
+.song-panel button:hover, .song-panel button:focus-visible { background: #f0effa; }
+.song-picker :focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+#saved-songs { border-top: 1px solid var(--line); margin-top: 4px; }
 input[type=range] { accent-color: var(--ink); }
 
 .load { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
