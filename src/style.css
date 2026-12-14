@@ -3,14 +3,12 @@
 :root {
   --ink: #5571b7;
   --muted: #7386b2;
-  --line: #dce3f7;
   --right: #90aeea;
   --left: #eca6c9;
   --you: #aea1ee;
   --key-ink: #283354;
   --pad: clamp(16px, 2.6vw, 42px);
   --radius: 22px;
-  --shadow: 0 8px 28px #394d8a0b, 0 2px 5px #35498706;
 }
 body {
   font: 17px/1.3 "EB Garamond", Garamond, serif;
@@ -57,7 +55,7 @@ summary::-webkit-details-marker { display: none; }
 .panel {
   position: absolute; z-index: 3; bottom: calc(100% + 6px); right: 0;
   width: max-content; max-width: calc(100vw - 32px);
-  border: 1px solid var(--line); border-radius: 16px; padding: 8px; background: white;
+  border-radius: 16px; padding: 8px; background: white;
   box-shadow: 0 10px 32px #47568b20, 0 2px 6px #47568b0b;
 }
 .song-panel { top: calc(100% + 8px); bottom: auto; width: 285px; max-height: min(62dvh, 400px); overflow: auto; }
@@ -67,7 +65,7 @@ summary::-webkit-details-marker { display: none; }
   padding: 8px 12px; min-height: 42px; border-radius: 9px; overflow-wrap: anywhere;
 }
 .song-panel small { font: 11px system-ui; background: #eff2ff; padding: 2px 6px; border-radius: 4px; }
-#saved-songs { border-top: 1px solid var(--line); margin-top: 4px; }
+#saved-songs { margin-top: 10px; }
 .link { text-decoration: underline; text-underline-offset: 3px; font-size: 16px; }
 #pdf-progress, #practice-feedback { padding: 10px; text-align: center; }
 #practice-feedback { background: #f6f5ff; color: var(--key-ink); }
@@ -77,8 +75,7 @@ main { flex: 1; display: flex; flex-direction: column; }
 .stand:has(.sheet[hidden]) { flex: none; margin-block: auto; }
 .stand {
   display: flex; flex-direction: column; flex: 1 0 auto;
-  background: white; border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  background: white; border-radius: var(--radius);
 }
 .score-header { justify-content: space-between; gap: 12px; padding: 18px 26px 12px; }
 .title-row { flex-wrap: wrap; column-gap: 12px; min-width: 0; }
@@ -106,7 +103,7 @@ h2 { font-size: clamp(25px, 2.3vw, 34px); font-weight: 400; color: #425d9d; line
 .sheet .seek-note:hover .vf-notehead,
 .sheet .seek-note:hover .vf-notehead path { fill: var(--ink); }
 .transport {
-  margin-top: auto; gap: 24px; padding: 12px 20px; border-top: 1px solid #e9edfb;
+  margin-top: auto; gap: 24px; padding: 12px 20px;
   border-radius: 0 0 var(--radius) var(--radius); background: #f9faff;
 }
 .position { flex: 1; gap: 12px; min-width: 0; }
@@ -125,10 +122,10 @@ input[type=range] {
 input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 6px; background: var(--track); }
 input[type=range]::-moz-range-track { height: 5px; border-radius: 6px; background: var(--track); }
 input[type=range]::-webkit-slider-thumb {
-  appearance: none; width: 16px; height: 16px; border-radius: 50%; margin-top: -5.5px;
-  background: #7896db; border: 2px solid white; box-shadow: 0 1px 5px #4c6cc45c;
+  appearance: none; width: 14px; height: 14px; border-radius: 50%; margin-top: -4.5px;
+  background: #7896db; border: none; box-shadow: 0 1px 5px #4c6cc45c;
 }
-input[type=range]::-moz-range-thumb { background: #7896db; border: 2px solid white; border-radius: 50%; }
+input[type=range]::-moz-range-thumb { background: #7896db; border: none; border-radius: 50%; }
 .tools { gap: 12px; }
 .speed { gap: 10px; }
 .speed input { width: clamp(78px, 8vw, 125px); }
@@ -168,7 +165,8 @@ input[type=range]::-moz-range-thumb { background: #7896db; border: 2px solid whi
   border-top: 5px solid #96ace5; border-radius: 6px;
 }
 .key { position: absolute; top: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: pointer; transform-origin: top; transition: transform .05s, background .06s; }
-.key.white { height: 100%; background: #fff; border: 1px solid #d6dced; border-top: none; border-radius: 0 0 4px 4px; z-index: 1; padding-bottom: 6px; box-shadow: inset 0 -6px 0 #eff2fa; }
+.key.white { height: 100%; background: #fff; border-inline-start: 1px solid #d6dced; border-radius: 0 0 4px 4px; z-index: 1; padding-bottom: 6px; box-shadow: inset 0 -6px 0 #eff2fa; }
+.key.white:first-child { border-inline-start: 0; }
 .key.black { height: 62%; background: linear-gradient(#3b405c, #20233a); border-radius: 0 0 4px 4px; z-index: 2; padding-bottom: 6px; box-shadow: 0 3px 0 #13162d; color: #ddd; }
 
 /* pressed: the key sinks a little and takes its hand's colour */
