@@ -10,7 +10,9 @@ Teach-yourself-piano page for [sophieli.dev/piano](https://sophieli.dev/piano).
 
 Built with Vite + TypeScript, [Tone.js](https://tonejs.github.io) (audio, Salamander piano samples), [@tonejs/midi](https://github.com/Tonejs/Midi), and [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org).
 
-PDF import uses [pdf2music](https://github.com/pllopis/pdf2music/tree/6ccbbd6f0c97fb28795547093c38102d311d0f21) and [homr](https://github.com/liebharc/homr) to recognize printed notation in a browser worker. The first import downloads the recognition models in parallel. Supported browsers use multiple CPU cores. Reimporting the same PDF under the same filename reuses its transcription after a content check. The PDF stays on the device and the recognized MusicXML is saved in the browser for later playback. Use clear, upright scans for best results. Recognition can misread notes or rhythms.
+PDF import first looks for legacy music font symbols and vector staff lines. For compatible two-staff 4/4 scores with local accidentals, it reads pitches and rhythms directly, checks note coverage and measure lengths, and skips the model download. Run `node --test scripts/engraved-score.test.mjs` to check the reader.
+
+Scans and unsupported layouts use [pdf2music](https://github.com/pllopis/pdf2music/tree/6ccbbd6f0c97fb28795547093c38102d311d0f21) and [homr](https://github.com/liebharc/homr) to recognize printed notation in a browser worker. The first optical import downloads the recognition models in parallel. Supported browsers use multiple CPU cores. Reimporting the same PDF under the same filename reuses its transcription after a content check. The PDF stays on the device and the recognized MusicXML is saved in the browser for later playback. Use clear, upright scans for best results. Recognition can misread notes or rhythms.
 
 The dev and production builds prepare the independently bundled AGPL-3.0 reader and its model files with `scripts/prepare-pdf-reader.sh`. The worker's matching upstream source is served at [reader-source.tar.gz](https://www.sophieli.dev/piano/pdf-reader/reader-source.tar.gz).
 

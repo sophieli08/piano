@@ -1,12 +1,13 @@
 --- a/webapp/src/worker/worker.ts
 +++ b/webapp/src/worker/worker.ts
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
++import { readEngraved } from "./engraved-score.mjs";
  import * as ort from "onnxruntime-web/wasm";
 +import runtimeUrl from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
  import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
  import * as pdfjs from "pdfjs-dist";
  import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-@@ -40,11 +41,10 @@
+@@ -40,11 +42,10 @@
    }
  }
 
@@ -21,7 +22,7 @@
 
  // The "?v=2" is a one-time cache buster: browsers that fetched this module
  // while it was (mistakenly) served as application/octet-stream cached that
-@@ -125,33 +125,20 @@
+@@ -125,33 +126,20 @@
  async function loadModels(onProgress: (msg: string, pct?: number) => void) {
    const urls = getModelUrls();
 
@@ -69,7 +70,42 @@
    onProgress("Creating inference sessions...", 0.95);
    await pipeline!.loadModels(segnetData, encoderData, decoderData);
    modelsLoaded = true;
-@@ -180,12 +167,6 @@
+@@ -159,6 +147,34 @@
+ }
+
+ async function handle(type: string, data: any) {
++  if (type === "read_engraved") {
++    const pdf = await pdfjs.getDocument({
++      data: data.pdfData,
++      CanvasFactory: OffscreenCanvasFactory as never,
++    }).promise;
++    let musicxml = null;
++    try {
++      const names = Object.fromEntries(Object.entries(pdfjs.OPS).map(([key, id]) => [id, key]));
++      const pages = [];
++      for (let i = 1; i <= pdf.numPages; i++) {
++        const page = await pdf.getPage(i);
++        const { items: text } = await page.getTextContent({ disableNormalization: true });
++        if (!text.some(t => "str" in t && t.str === "\ue19e")) break;
++        const list = await page.getOperatorList();
++        const ops = list.fnArray.map((n, j) => [names[n], list.argsArray[j]]);
++        pages.push({ text, ops });
++        page.cleanup();
++      }
++      if (pages.length === pdf.numPages) musicxml = readEngraved(pages);
++    } catch (error) {
++      console.debug("Falling back to optical music recognition", error);
++    } finally {
++      await pdf.destroy();
++    }
++    post(musicxml ? { type: "done", musicxml } : { type: "fallback" });
++    return;
++  }
++
+   if (type === "init") {
+     await loadOpenCV();
+     pipeline = new Pipeline();
+@@ -180,12 +196,6 @@
      const onProgress = (message: string) => post({ type: "progress", message });
 
      const image = await renderPdf(data.pdfData, onProgress);

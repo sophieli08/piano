@@ -9,7 +9,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 else
   checksum() { shasum -a 256 "$@"; }
 fi
-build_id=$(cat "$0" scripts/pdf-worker.patch | checksum | cut -d ' ' -f 1)
+build_id=$(cat "$0" scripts/pdf-worker.patch scripts/engraved-score.mjs | checksum | cut -d ' ' -f 1)
 if [ -f "$output/build-id" ] && [ "$(cat "$output/build-id")" = "$build_id" ]; then exit 0; fi
 cache="$root/node_modules/.cache/piano-pdf/$revision"
 mkdir -p "$cache" "$output/models"
@@ -28,6 +28,7 @@ tar -xzf reader.tar.gz
 cd "pdf2music-$revision"
 git apply "$root/scripts/pdf-worker.patch"
 cd webapp
+cp "$root/scripts/engraved-score.mjs" src/worker/
 npm ci --include=dev --no-audit --no-fund
 cat > worker.config.mjs <<'CONFIG'
 export default {

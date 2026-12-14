@@ -2,10 +2,11 @@
 export async function recognizePdf(file: File, signal: AbortSignal, progress: (message: string) => void) {
   if (!(await file.slice(0, 1024).text()).includes("%PDF-")) throw new Error("missing PDF header");
   signal.throwIfAborted();
-  progress("preparing the PDF reader… first use downloads about 150 MB");
+  progress("reading printed notes…");
   const pdfData = await file.arrayBuffer();
   signal.throwIfAborted();
-  const worker = new Worker(`${import.meta.env.BASE_URL}pdf-reader/reader.js`, { type: "module" });
+  const worker = new Worker(`${import.meta.env.BASE_URL}pdf-reader/reader.js?v=2`, { type: "module" });
+  let optical = false;
   let cancel: () => void;
   try {
     const xml = await new Promise<string>((resolve, reject) => {
@@ -15,6 +16,11 @@ export async function recognizePdf(file: File, signal: AbortSignal, progress: (m
       worker.onmessageerror = () => reject(new Error("the PDF reader stopped unexpectedly"));
       worker.onmessage = ({ data }) => {
         switch (data.type) {
+          case "fallback":
+            optical = true;
+            progress("using optical recognition… first use downloads about 150 MB");
+            worker.postMessage({ type: "init" });
+            break;
           case "cv_ready":
             worker.postMessage({ type: "load_models" });
             break;
@@ -34,9 +40,11 @@ export async function recognizePdf(file: File, signal: AbortSignal, progress: (m
           case "error": reject(new Error(data.error)); break;
         }
       };
-      worker.postMessage({ type: "init" });
+      // Keep our copy for the optical reader if the document is a scan.
+      worker.postMessage({ type: "read_engraved", data: { pdfData } });
     });
-    return new File([xml], file.name.replace(/\.pdf$/i, "") + ".musicxml", { type: "application/xml" });
+    const playable = new File([xml], file.name.replace(/\.pdf$/i, "") + ".musicxml", { type: "application/xml" });
+    return { playable, optical };
   } finally {
     worker.terminate();
     signal.removeEventListener("abort", cancel!);

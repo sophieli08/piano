@@ -2,7 +2,7 @@ import "./style.css";
 import { noteOff, noteOn, sampler, samplesLoaded, unlockAudio } from "./audio";
 import { ComputerKeys } from "./computerKeys";
 import { Keyboard } from "./keyboard";
-import { forgetSong, getSong, listSongs, saveSong } from "./library";
+import { type SavedSong, forgetSong, getSong, listSongs, saveSong } from "./library";
 import { noteName } from "./noteNames";
 import { parseMidi } from "./parse/midi";
 import { Player } from "./player";
@@ -130,7 +130,7 @@ cancelPdf.addEventListener("click", () => {
 });
 
 /** Load a file. Uploads (`save`) are also remembered under "your songs". */
-async function loadFile(file: File, save = false, libraryName = file.name) {
+async function loadFile(file: File, save = false, libraryName = file.name, pdfReader?: SavedSong["pdfReader"]) {
   practice.stop();
   currentLoad?.abort();
   const request = new AbortController();
@@ -151,11 +151,14 @@ async function loadFile(file: File, save = false, libraryName = file.name) {
       pdfHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
       const cached = await getSong(libraryName);
       request.signal.throwIfAborted();
-      if (cached?.pdfHash === pdfHash && cached.playbackName) {
+      if (cached?.pdfHash === pdfHash && cached.playbackName && cached.pdfReader) {
+        pdfReader = cached.pdfReader;
         playable = new File([cached.file], cached.playbackName);
       } else {
         const { recognizePdf } = await import("./parse/pdf");
-        playable = await recognizePdf(file, request.signal, (message) => { pdfMessage.textContent = message; });
+        const result = await recognizePdf(file, request.signal, (message) => { pdfMessage.textContent = message; });
+        playable = result.playable;
+        pdfReader = result.optical ? "optical" : "engraved";
       }
     }
     let nextSong: Song;
@@ -179,7 +182,7 @@ async function loadFile(file: File, save = false, libraryName = file.name) {
     request.signal.throwIfAborted();
     if (isPdf || /\.pdf$/i.test(libraryName)) nextSong.title = libraryName.replace(/\.pdf$/i, "");
     if (save) {
-      await saveSong({ name: libraryName, title: nextSong.title, file: playable, playbackName: playable.name, pdfHash, added: Date.now() });
+      await saveSong({ name: libraryName, title: nextSong.title, file: playable, playbackName: playable.name, pdfHash, pdfReader, added: Date.now() });
       await refreshMine();
     }
     request.signal.throwIfAborted();
@@ -200,6 +203,13 @@ async function loadFile(file: File, save = false, libraryName = file.name) {
     ui.title.hidden = false;
     ui.transport.hidden = false;
     ui.status.textContent = `${song.notes.length} notes · ${song.bpm} bpm`;
+    if (/\.pdf$/i.test(libraryName) && pdfReader !== "engraved") {
+      pdfMessage.textContent = pdfReader === "optical"
+        ? "read from images - check the notes against the PDF before practicing."
+        : "saved with the old reader - upload the original PDF again to update this score.";
+      pdfProgress.hidden = false;
+      cancelPdf.hidden = true;
+    }
   } catch (err) {
     if (request.signal.aborted) return;
     console.error(err);
@@ -241,7 +251,7 @@ ui.songs.addEventListener("click", async (event) => {
     } else if (saved) {
       const song = await getSong(saved);
       if (!song) throw new Error("saved song unavailable");
-      await loadFile(new File([song.file], song.playbackName ?? song.name), false, song.name);
+      await loadFile(new File([song.file], song.playbackName ?? song.name), false, song.name, song.pdfReader);
     }
   } catch {
     ui.status.textContent = "couldn't open that song. try choosing it again.";
