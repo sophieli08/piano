@@ -96,6 +96,11 @@ input[type=range] { accent-color: var(--ink); }
 
 .sheet { max-height: 34vh; overflow: auto; border: 1px solid var(--line); border-radius: 18px; padding: 6px; scroll-behavior: smooth; }
 .sheet[hidden] { display: none; }
+.sheet svg { user-select: none; -webkit-user-select: none; }
+.sheet img { pointer-events: none; }
+.sheet .seek-note { cursor: pointer; pointer-events: bounding-box; }
+.sheet .seek-note:hover .vf-notehead,
+.sheet .seek-note:hover .vf-notehead path { fill: var(--ink); }
 
 .now { text-align: center; min-height: 30px; font-size: 22px; letter-spacing: .02em; white-space: pre; }
 .now .right { color: color-mix(in srgb, var(--right) 55%, var(--key-ink)); }

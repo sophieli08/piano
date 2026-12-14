@@ -174,7 +174,14 @@ async function loadFile(file: File, save = false, libraryName = file.name, pdfRe
       ui.sheet.append(scoreContainer);
       const result = await parseMusicXml(playable, scoreContainer);
       nextSong = result.song;
-      nextCursor = new SheetCursor(result.osmd);
+      nextCursor = new SheetCursor(result.osmd, result.noteBeats, (beats) => {
+        // On a repeated passage, return to the most recent pass.
+        const position = player.position;
+        const beat = beats.filter(b => b <= position + 1e-6).at(-1) ?? beats[0];
+        practice.stop();
+        if (loopFrom !== undefined && loopTo !== undefined && (beat < loopFrom || beat >= loopTo)) clearLoop();
+        player.seek(beat);
+      });
     }
     request.signal.throwIfAborted();
     if (!nextSong.notes.length) throw new Error("no notes found");

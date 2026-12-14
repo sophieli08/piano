@@ -30,6 +30,7 @@ export async function parseMusicXml(file: File, container: HTMLElement) {
   const it = sheet.MusicPartManager.getIterator();
   const notes: NoteEvent[] = [];
   const cursorBeats: number[] = [];
+  const noteBeats = new Map<Note, number[]>();
 
   while (!it.EndReached) {
     const beat = it.CurrentEnrolledTimestamp.RealValue * 4; // whole note = 1 -> quarter beats
@@ -37,6 +38,11 @@ export async function parseMusicXml(file: File, container: HTMLElement) {
     for (const ve of it.CurrentVoiceEntries) {
       if (ve.IsGrace) continue;
       for (const note of ve.Notes) {
+        // Keep every printed position, including rests and the continuation of a tie.
+        // The same symbol can occur more than once in the playback timeline.
+        const beats = noteBeats.get(note);
+        if (beats) beats.push(beat);
+        else noteBeats.set(note, [beat]);
         const ev = toEvent(note, beat);
         if (ev) notes.push(ev);
       }
@@ -53,7 +59,7 @@ export async function parseMusicXml(file: File, container: HTMLElement) {
     cursorBeats,
     swing: /<swing>|<words[^>]*>\s*swing/i.test(text),
   };
-  return { song, osmd };
+  return { song, osmd, noteBeats };
 }
 
 function toEvent(note: Note, beat: number): NoteEvent | undefined {

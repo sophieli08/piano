@@ -4,6 +4,7 @@ Teach-yourself-piano page for [sophieli.dev/piano](https://sophieli.dev/piano).
 
 - Upload printed or scanned sheet music as a PDF, MusicXML (`.musicxml`, `.xml`, `.mxl`), or MIDI (`.mid`, `.midi`), or drop it on the page.
 - The on-screen piano uses blue for the right hand, rose pink for the left, and periwinkle for the keys you play. Note names show and the sheet-music cursor follows along.
+- Click or tap a note or rest on either staff to jump to its beat. Playback continues if already playing. Seeking ends mic practice and clears a loop if you jump outside it.
 - Choose **practice with mic** after loading a score. Play the indicated notes or chord on a real piano. The sheet cursor advances when the pitches match. The hand buttons select what to practice. Microphone audio is analyzed on the device and released when practice ends.
 - Speed 25%-150%, seek, loop a section, mute either hand to practise the other
 - Play it yourself with your computer keyboard: `A`-`;` white keys, `W E T Y U O P` black keys, `Z`/`X` octave
