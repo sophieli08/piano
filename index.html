@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="only light">
+  <title>piano · Sophie Li</title>
+  <meta name="description" content="Upload sheet music and watch the piano play it, at any speed. Or play it yourself with your keyboard.">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://www.sophieli.dev/assets/favicon-32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital@0;1&display=swap">
+</head>
+<body>
+  <header class="top">
+    <a class="home" href="/">sophie li</a>
+    <h1><em>piano</em></h1>
+    <p class="sub">teaching myself, one key at a time ♪</p>
+  </header>
+
+  <main>
+    <section class="load" aria-label="choose music">
+      <label class="btn file">
+        <input id="file" type="file" accept=".mid,.midi,.musicxml,.xml,.mxl" hidden>
+        <em>upload sheet music</em>
+      </label>
+      <span class="or">or try</span>
+      <select id="demo" aria-label="demo songs">
+        <option value="">a demo…</option>
+        <option value="ode-to-joy.musicxml">ode to joy (sheet music)</option>
+        <option value="ode-to-joy.mid">ode to joy (midi)</option>
+      </select>
+      <span class="formats">MusicXML (.musicxml, .xml, .mxl) or MIDI (.mid) · free scores on musescore.com &amp; imslp.org</span>
+    </section>
+
+    <h2 id="title" class="title" hidden></h2>
+
+    <section id="transport" class="transport" aria-label="playback" hidden>
+      <button id="play" class="btn" type="button" aria-label="play">▶</button>
+      <button id="restart" class="btn" type="button" aria-label="restart">⟲</button>
+      <input id="seek" type="range" min="0" max="1000" value="0" aria-label="position">
+      <span id="time" class="time">0 / 0</span>
+
+      <label class="speed">speed
+        <input id="speed" type="range" min="0.25" max="1.5" step="0.05" value="1">
+        <span id="speedLabel">100%</span>
+      </label>
+
+      <div class="group" role="group" aria-label="hands">
+        <button id="rh" class="btn toggle right" type="button" aria-pressed="true" title="right-hand sound">right hand</button>
+        <button id="lh" class="btn toggle left" type="button" aria-pressed="true" title="left-hand sound">left hand</button>
+      </div>
+
+      <div class="group" role="group" aria-label="loop">
+        <button id="loopA" class="btn" type="button" title="loop from here">loop from</button>
+        <button id="loopB" class="btn" type="button" title="loop to here">to</button>
+        <button id="loopClear" class="btn" type="button" title="stop looping" disabled>×</button>
+      </div>
+    </section>
+
+    <section id="sheet" class="sheet" hidden></section>
+
+    <div class="now" aria-live="off"><span id="now"></span></div>
+
+    <section class="piano-wrap">
+      <div class="options">
+        <label><input id="showNames" type="checkbox" checked> note names</label>
+        <label><input id="showHints" type="checkbox" checked> keyboard letters</label>
+        <span class="legend"><i class="dot right"></i>right hand <i class="dot left"></i>left hand <i class="dot you"></i>you</span>
+      </div>
+      <div id="keyboard" class="keyboard show-names show-hints"></div>
+      <p class="help">play along with your keyboard: <kbd>A</kbd>–<kbd>;</kbd> white keys, <kbd>W</kbd><kbd>E</kbd> <kbd>T</kbd><kbd>Y</kbd><kbd>U</kbd> <kbd>O</kbd><kbd>P</kbd> black keys, <kbd>Z</kbd>/<kbd>X</kbd> octave down/up (<span id="octave">C4</span>) · <kbd>space</kbd> play/pause</p>
+      <p id="status" class="status">loading piano sounds…</p>
+    </section>
+  </main>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

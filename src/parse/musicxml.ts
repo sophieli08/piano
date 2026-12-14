@@ -1,0 +1,69 @@
+import { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
+import type { Note } from "opensheetmusicdisplay";
+import type { Hand, NoteEvent, Song } from "../types";
+
+/**
+ * Renders a MusicXML / .mxl file into `container` with OSMD, then walks the
+ * parsed score to build the note list. OSMD expands repeats for us
+ * (CurrentEnrolledTimestamp counts through them).
+ */
+export async function parseMusicXml(file: File, container: HTMLElement) {
+  container.replaceChildren();
+  const osmd = new OpenSheetMusicDisplay(container, {
+    autoResize: true,
+    backend: "svg",
+    drawTitle: false, // the page already shows the title
+    drawSubtitle: false,
+    drawComposer: false,
+    drawCredits: false,
+    drawPartNames: false,
+    followCursor: true,
+  });
+  // OSMD reads .mxl (zipped) from a Blob and plain XML from a string.
+  const isZip = /\.mxl$/i.test(file.name);
+  await osmd.load(isZip ? file : await file.text(), file.name);
+  osmd.render();
+
+  const sheet = osmd.Sheet;
+  const it = sheet.MusicPartManager.getIterator();
+  const notes: NoteEvent[] = [];
+  const cursorBeats: number[] = [];
+
+  while (!it.EndReached) {
+    const beat = it.CurrentEnrolledTimestamp.RealValue * 4; // whole note = 1 -> quarter beats
+    cursorBeats.push(beat);
+    for (const ve of it.CurrentVoiceEntries) {
+      if (ve.IsGrace) continue;
+      for (const note of ve.Notes) {
+        const ev = toEvent(note, beat);
+        if (ev) notes.push(ev);
+      }
+    }
+    it.moveToNext();
+  }
+  notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
+
+  const song: Song = {
+    title: sheet.TitleString || file.name.replace(/\.(musicxml|xml|mxl)$/i, ""),
+    bpm: Math.round(sheet.DefaultStartTempoInBpm || sheet.userStartTempoInBPM || 100),
+    notes,
+    length: Math.max(cursorBeats.at(-1) ?? 0, ...notes.map((n) => n.start + n.duration)),
+    cursorBeats,
+  };
+  return { song, osmd };
+}
+
+function toEvent(note: Note, beat: number): NoteEvent | undefined {
+  if (note.isRest() || !note.Pitch) return;
+  let duration = note.Length.RealValue * 4;
+  const tie = note.NoteTie;
+  if (tie) {
+    // Tied notes sound once, held for the combined length.
+    if (tie.StartNote !== note) return;
+    duration = tie.Notes.reduce((sum, n) => sum + n.Length.RealValue * 4, 0);
+  }
+  const staff = note.ParentStaff;
+  const staffIndex = staff.ParentInstrument.Staves.indexOf(staff);
+  const hand: Hand = staffIndex >= 1 ? "left" : "right";
+  return { midi: note.halfTone + 12, start: beat, duration, velocity: 0.7, hand };
+}
