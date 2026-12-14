@@ -1,4 +1,5 @@
 {
+  "buildCommand": "npm run build",
   "rewrites": [
     { "source": "/piano/(.*)", "destination": "/$1" },
     { "source": "/piano", "destination": "/index.html" }

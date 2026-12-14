@@ -2,12 +2,16 @@
 
 Teach-yourself-piano page for [sophieli.dev/piano](https://sophieli.dev/piano).
 
-- Upload sheet music (MusicXML `.musicxml`/`.xml`/`.mxl`, or MIDI `.mid`), or drop it on the page
+- Upload printed or scanned sheet music as a PDF, MusicXML (`.musicxml`, `.xml`, `.mxl`), or MIDI (`.mid`, `.midi`), or drop it on the page.
 - The on-screen piano uses blue for the right hand, rose pink for the left, and periwinkle for the keys you play. Note names show and the sheet-music cursor follows along.
 - Speed 25%-150%, seek, loop a section, mute either hand to practise the other
 - Play it yourself with your computer keyboard: `A`-`;` white keys, `W E T Y U O P` black keys, `Z`/`X` octave
 
 Built with Vite + TypeScript, [Tone.js](https://tonejs.github.io) (audio, Salamander piano samples), [@tonejs/midi](https://github.com/Tonejs/Midi), and [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org).
+
+PDF import uses [pdf2music](https://github.com/pllopis/pdf2music/tree/6ccbbd6f0c97fb28795547093c38102d311d0f21) and [homr](https://github.com/liebharc/homr) to recognize printed notation in a browser worker. The first import downloads the reader and recognition models. The PDF stays on the device and the recognized MusicXML is saved in the browser for later playback. Use clear, upright scans for best results. Recognition can misread notes or rhythms.
+
+The dev and production builds prepare the independently bundled AGPL-3.0 reader and its model files with `scripts/prepare-pdf-reader.sh`. The worker's matching upstream source is served at [reader-source.tar.gz](https://www.sophieli.dev/piano/pdf-reader/reader-source.tar.gz).
 
 ```sh
 npm install

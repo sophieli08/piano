@@ -22,7 +22,7 @@
   <main>
     <section class="load" aria-label="choose music">
       <label class="btn file">
-        <input id="file" type="file" accept=".mid,.midi,.musicxml,.xml,.mxl" hidden>
+        <input id="file" type="file" accept=".pdf,application/pdf,.mid,.midi,.musicxml,.xml,.mxl" hidden>
         upload sheet music
       </label>
       <span class="or">or try</span>
@@ -40,7 +40,11 @@
           </div>
         </div>
       </details>
-      <span class="formats">MusicXML (.musicxml, .xml, .mxl) or MIDI (.mid) · free scores on musescore.com &amp; imslp.org</span>
+      <span class="formats">PDF, MusicXML (.musicxml, .xml, .mxl), or MIDI (.mid, .midi) · free scores on musescore.com &amp; imslp.org</span>
+      <div id="pdf-progress" class="formats" hidden>
+        <span id="pdf-message" role="status"></span>
+        <button id="cancel-pdf" class="link" type="button">cancel</button>
+      </div>
     </section>
 
     <div class="title-row">

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "predev": "sh scripts/prepare-pdf-reader.sh",
+    "prebuild": "sh scripts/prepare-pdf-reader.sh"
   },
   "dependencies": {
     "@tonejs/midi": "^2.0.28",

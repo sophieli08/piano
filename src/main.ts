@@ -102,35 +102,69 @@ const scroller = ui.keyboard.parentElement!;
 scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2;
 
 let savedName: string | undefined; // set when the current song is one of "your songs"
+let currentLoad: AbortController | undefined;
+const pdfProgress = $("pdf-progress");
+const pdfMessage = $("pdf-message");
+const cancelPdf = $("cancel-pdf");
+cancelPdf.addEventListener("click", () => {
+  currentLoad?.abort();
+  pdfProgress.hidden = true;
+  ui.status.textContent = "PDF import canceled";
+});
 
 /** Load a file. Uploads (`save`) are also remembered under "your songs". */
-async function loadFile(file: File, save = false) {
+async function loadFile(file: File, save = false, libraryName = file.name) {
+  currentLoad?.abort();
+  const request = new AbortController();
+  currentLoad = request;
+  const isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
+  pdfProgress.hidden = !isPdf;
+  cancelPdf.hidden = false;
   unlockAudio();
   ui.status.textContent = `reading ${file.name}…`;
+  let scoreContainer: HTMLDivElement | undefined;
   try {
     player.stop();
-    sheetCursor = undefined;
-    if (/\.midi?$/i.test(file.name)) {
-      song = await parseMidi(file);
-      ui.sheet.hidden = true;
-      ui.sheet.replaceChildren();
+    let playable = file;
+    if (isPdf) {
+      const { recognizePdf } = await import("./parse/pdf");
+      request.signal.throwIfAborted();
+      playable = await recognizePdf(file, request.signal, (message) => { pdfMessage.textContent = message; });
+    }
+    let nextSong: Song;
+    let nextCursor: SheetCursor | undefined;
+    if (/\.midi?$/i.test(playable.name)) {
+      nextSong = await parseMidi(playable);
     } else {
-      ui.sheet.hidden = false;
       // OSMD is ~1.3 MB, so it's only fetched once someone opens sheet music.
       const [{ parseMusicXml }, { SheetCursor }] = await Promise.all([import("./parse/musicxml"), import("./sheet")]);
-      const { song: s, osmd } = await parseMusicXml(file, ui.sheet);
-      song = s;
-      sheetCursor = new SheetCursor(osmd);
+      request.signal.throwIfAborted();
+      ui.sheet.hidden = false;
+      scoreContainer = document.createElement("div");
+      ui.sheet.append(scoreContainer);
+      const result = await parseMusicXml(playable, scoreContainer);
+      nextSong = result.song;
+      nextCursor = new SheetCursor(result.osmd);
     }
-    if (!song.notes.length) throw new Error("no notes found");
+    request.signal.throwIfAborted();
+    if (!nextSong.notes.length) throw new Error("no notes found");
+    const name = save || (await getSong(libraryName)) ? libraryName : undefined;
+    request.signal.throwIfAborted();
+    if (isPdf || /\.pdf$/i.test(libraryName)) nextSong.title = libraryName.replace(/\.pdf$/i, "");
+    if (save) {
+      await saveSong({ name: libraryName, title: nextSong.title, file: playable, playbackName: playable.name, added: Date.now() });
+      await refreshMine();
+    }
+    request.signal.throwIfAborted();
+    ui.sheet.replaceChildren(...(scoreContainer ? [scoreContainer] : []));
+    ui.sheet.hidden = !scoreContainer;
+    scoreContainer = undefined;
+    sheetCursor = nextCursor;
+    song = nextSong;
     ui.swing.checked = !!song.swing;
     player.setSwing(ui.swing.checked);
     player.load(song);
-    if (save) {
-      await saveSong({ name: file.name, title: song.title, file, added: Date.now() });
-      await refreshMine();
-    }
-    savedName = save || (await getSong(file.name)) ? file.name : undefined;
+    savedName = name;
     ui.forget.hidden = !savedName;
     clearLoop();
     fitKeyboard();
@@ -139,8 +173,18 @@ async function loadFile(file: File, save = false) {
     ui.transport.hidden = false;
     ui.status.textContent = `${song.notes.length} notes · ${song.bpm} bpm`;
   } catch (err) {
+    if (request.signal.aborted) return;
     console.error(err);
-    ui.status.textContent = `couldn't read that file (${(err as Error).message}). try a .musicxml, .mxl or .mid`;
+    const reason = err instanceof Error ? err.message : String(err);
+    ui.status.textContent = `couldn't read ${file.name} (${reason})`;
+    if (isPdf) {
+      pdfMessage.textContent = ui.status.textContent;
+      cancelPdf.hidden = true;
+    }
+  } finally {
+    scoreContainer?.remove();
+    if (ui.sheet.childElementCount === 0) ui.sheet.hidden = true;
+    if (currentLoad === request && !cancelPdf.hidden) pdfProgress.hidden = true;
   }
 }
 
@@ -169,7 +213,7 @@ ui.songs.addEventListener("click", async (event) => {
     } else if (saved) {
       const song = await getSong(saved);
       if (!song) throw new Error("saved song unavailable");
-      await loadFile(new File([song.file], song.name));
+      await loadFile(new File([song.file], song.playbackName ?? song.name), false, song.name);
     }
   } catch {
     ui.status.textContent = "couldn't open that song. try choosing it again.";
