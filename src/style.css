@@ -6,9 +6,10 @@
   --ink: #6f8fd6;
   --muted: #93abe3;
   --line: #ccd7f1;
-  --right: #6f8fd8;   /* right hand */
-  --left: #e39a6b;    /* left hand */
-  --you: #8cc49a;     /* you */
+  --right: var(--muted); /* the blue from the portfolio lettering */
+  --left: #e7accc;       /* rose pink */
+  --you: #b4a8ec;        /* periwinkle */
+  --key-ink: #303456;
 }
 body {
   font-family: var(--serif);
@@ -69,8 +70,8 @@ input[type=range] { accent-color: var(--ink); }
 .sheet[hidden] { display: none; }
 
 .now { text-align: center; min-height: 30px; font-size: 22px; letter-spacing: .02em; white-space: pre; }
-.now .right { color: var(--right); }
-.now .left { color: var(--left); }
+.now .right { color: color-mix(in srgb, var(--right) 55%, var(--key-ink)); }
+.now .left { color: color-mix(in srgb, var(--left) 55%, var(--key-ink)); }
 
 /* piano: the full 88 keys, wider than the rest of the page */
 .link { background: none; border: none; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
@@ -117,12 +118,13 @@ input[type=range] { accent-color: var(--ink); }
 .key .name, .key .hint { font-size: 10px; line-height: 1.1; pointer-events: none; opacity: 0; }
 .key.white .name, .key.white .hint { color: var(--ink); }
 .key .hint { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; }
-.key.white.c .name { opacity: .9; color: var(--ink); }
+.key.white.c .name { opacity: .9; }
 .show-hints .key .hint { opacity: .8; }
 .show-names .key.white .name { opacity: .7; }
 .show-names .key.black .name { font-size: 8px; }
 .show-names .key.black.down .name { opacity: 1; }   /* black-key names only while pressed, they're cramped */
-.key.down .name { opacity: 1 !important; color: #fff !important; }
+.key.down .name { opacity: 1 !important; }
+.key.down .name, .key.down .hint { color: var(--key-ink); }
 
 .help { margin-top: 12px; text-align: center; color: var(--muted); font-size: 15px; }
 kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin: 0 1px; color: var(--ink); }

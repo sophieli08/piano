@@ -3,7 +3,7 @@
 Teach-yourself-piano page for [sophieli.dev/piano](https://sophieli.dev/piano).
 
 - Upload sheet music (MusicXML `.musicxml`/`.xml`/`.mxl`, or MIDI `.mid`), or drop it on the page
-- The on-screen piano plays it: keys press down (blue = right hand, orange = left), note names show, the sheet-music cursor follows along
+- The on-screen piano uses blue for the right hand, rose pink for the left, and periwinkle for the keys you play. Note names show and the sheet-music cursor follows along.
 - Speed 25%-150%, seek, loop a section, mute either hand to practise the other
 - Play it yourself with your computer keyboard: `A`-`;` white keys, `W E T Y U O P` black keys, `Z`/`X` octave
 
