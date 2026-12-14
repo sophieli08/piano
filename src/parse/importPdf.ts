@@ -26,13 +26,13 @@ export async function importPdf(file: File, saved: SavedSong | undefined, select
     }
     if (previous?.pdfHash === hash && previous?.pdfVersion === PDF_READER_VERSION && previous.pdfReader && previous.playbackName) {
       const playable = new File([previous.file], previous.playbackName);
-      return { playable, hash, library, reference, reader: previous.pdfReader };
+      return { playable, hash, library, reference, title: previous.pdfTitle, reader: previous.pdfReader };
     }
     const result = await recognizePdf(file.name, bytes, signal, progress, false);
     if ("pages" in result) throw new Error("missing transcription");
     reference ??= result.attached;
-    return { playable: result.playable, hash, library, reference,
+    return { playable: result.playable, hash, library, reference, title: result.title,
       reader: result.optical ? "optical" as const : "engraved" as const };
   }
-  return { playable: file, hash, library, reference, reader: saved?.pdfReader };
+  return { playable: file, hash, library, reference, title: saved?.pdfTitle, reader: saved?.pdfReader };
 }

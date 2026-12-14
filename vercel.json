@@ -1,5 +1,6 @@
 {
   "buildCommand": "npm run build",
+  "functions": { "api/midi.js": { "includeFiles": "public/references.json" } },
   "rewrites": [
     {
       "source": "/piano/(.*)",

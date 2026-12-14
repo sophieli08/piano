@@ -9,7 +9,7 @@ import { PDF_READER_VERSION } from "./parse/pdf";
 import { sharedList, sharedFile, unlockPublishing, publish, removeShared } from "./shared";
 import { renderEdition, pdfHash, publisherScore } from "./parse/edition";
 import { importPdf, isPdf } from "./parse/importPdf";
-import { compareMidi } from "./parse/references";
+import { checkMidi, compareMidi, describeMatch, savedReference } from "./parse/references";
 import { Player } from "./player";
 import { MicPractice } from "./practice";
 import type { Hand, Song } from "./types";
@@ -200,7 +200,7 @@ function editSong(action: "rename" | "share" | "unpublish") {
   reviewed.checked = false;
   $("review").hidden = reviewed.disabled = !sharing || blocked;
   reviewed.required = sharing && !blocked;
-  $("edit-message").textContent = blocked ? "add a matching MIDI before sharing this PDF transcription." :
+  $("edit-message").textContent = blocked ? "this transcription needs a confirmed match before it can be shared." :
     sharing ? "everyone will be able to open this score." + (record?.pdfHash ? " your original PDF stays in this browser." : "") :
     action === "unpublish" ? "this removes the shared copy for everyone." : "";
   confirmEdit.hidden = blocked;
@@ -251,18 +251,27 @@ let currentLoad: AbortController | undefined;
 function beginLoad() {
   currentLoad?.abort();
   currentLoad = new AbortController();
-  pdfProgress.hidden = addMidi.hidden = useMidi.hidden = true;
+  pdfProgress.hidden = addMidi.hidden = useMidi.hidden = midiSource.hidden = difference.hidden = true;
   useMidi.onclick = null;
   referenceInput.onchange = null;
   return currentLoad;
 }
 const pdfProgress = $("pdf-progress");
 const pdfMessage = $("pdf-message");
+const midiSource = $<HTMLAnchorElement>("midi-source");
 const cancelPdf = $("cancel-pdf");
 const addMidi = $("add-midi");
 const useMidi = $("use-midi");
+const difference = $("difference");
 const referenceInput = $<HTMLInputElement>("reference");
-function offerMidi(file: File) {
+function offerMidi(file: File, beat?: number) {
+  difference.hidden = beat === undefined;
+  difference.onclick = () => {
+    if (beat === undefined || !song) return;
+    player.pause();
+    setPlaying(false);
+    seekPrinted([Math.min(beat, song.length)]);
+  };
   useMidi.hidden = false;
   useMidi.onclick = () => void loadFile(file);
 }
@@ -270,20 +279,20 @@ addMidi.onclick = () => referenceInput.click();
 
 function enableComparison(score: Song, record: SavedSong | undefined, signal: AbortSignal) {
   addMidi.hidden = false;
-  addMidi.textContent = record?.reference ? "change MIDI" : "add MIDI";
+  addMidi.textContent = record?.reference ? "change MIDI" : "choose MIDI manually";
   referenceInput.onchange = async () => {
     const chosen = referenceInput.files?.[0];
     referenceInput.value = "";
     if (!chosen || signal.aborted) return;
-    useMidi.hidden = true;
+    useMidi.hidden = midiSource.hidden = difference.hidden = true;
     canShare = false;
     try {
-      const result = await compareMidi(score, [], chosen, signal);
+      const result = await checkMidi(score, chosen);
       if (!result || signal.aborted) return;
-      pdfMessage.textContent = chosen.name + " / " + result.message;
+      pdfMessage.textContent = describeMatch(score, result);
       addMidi.textContent = "change MIDI";
-      if (!result.agrees) offerMidi(chosen);
-      canShare = result.agrees;
+      if (!result.agrees) offerMidi(chosen, result.firstDifference);
+      canShare = !record?.pdfHash || result.agrees;
       if (record && currentRecord === record) {
         const bytes = await chosen.arrayBuffer();
         if (signal.aborted || currentRecord !== record) return;
@@ -353,34 +362,9 @@ async function loadFile(file: File, options: { title?: string; shared?: string; 
     }
     request.signal.throwIfAborted();
     if (!nextSong.notes.length) throw new Error("no notes found");
-    let verified = !pdfUpload;
-    let reference = pdf?.reference;
-    let checkMessage = "";
-    let alternative: File | undefined;
-    if (pdf?.edition) {
-      checkMessage = "original PDF / matching MIDI from mfiles";
-    } else if (pdf) {
-      nextSong.title = libraryName.replace(/\.pdf$/i, "");
-      pdfMessage.textContent = "comparing notes with MIDI…";
-      try {
-        const result = await compareMidi(nextSong, pdf.library, reference, request.signal);
-        if (result) {
-          checkMessage = result.file.name + " / " + result.message;
-          verified = result.agrees;
-          if (result.agrees) reference = result.file;
-          else alternative = result.file;
-        } else {
-          checkMessage = "no matching MIDI found / playback unverified";
-        }
-      } catch {
-        reference = undefined;
-        checkMessage = "couldn’t read that MIDI / playback unverified";
-      }
-      if (pdf.reader === "optical") checkMessage = "read from images / " + checkMessage;
-      if (saved && saved.pdfVersion !== PDF_READER_VERSION)
-        checkMessage += " / upload the original PDF to update this score";
-    }
-    request.signal.throwIfAborted();
+    const checkUpload = !pdf?.edition && (pdfUpload || (!!nextCursor && !!(save || saved)));
+    const reference = pdf?.reference ?? savedReference(saved);
+    if (pdf && !pdf.edition) nextSong.title = libraryName.replace(/\.pdf$/i, "");
     const previous = pdf?.library.find(s => s.pdfHash === pdf.hash && s.name === libraryName);
     nextSong.title = options.title ?? saved?.title ?? previous?.title ?? nextSong.title;
     let record = saved;
@@ -390,7 +374,7 @@ async function loadFile(file: File, options: { title?: string; shared?: string; 
       try {
         record = {
           name: libraryName, title: nextSong.title, file: bytes, playbackName: playable.name,
-          pdfHash: pdf?.hash, pdfReader: pdf?.reader, pdfVersion: pdf ? PDF_READER_VERSION : undefined,
+          pdfHash: pdf?.hash, pdfTitle: pdf?.title, pdfReader: pdf?.reader, pdfVersion: pdf ? PDF_READER_VERSION : undefined,
           reference: reference && { name: reference.name, file: await reference.arrayBuffer() },
           added: Date.now(),
         };
@@ -414,7 +398,7 @@ async function loadFile(file: File, options: { title?: string; shared?: string; 
     player.load(song, ui.swing.checked);
     currentRecord = record;
     sharedId = options.shared;
-    canShare = verified;
+    canShare = !pdfUpload || !!pdf?.edition;
     updateActions();
     clearLoop();
     fitKeyboard();
@@ -425,13 +409,44 @@ async function loadFile(file: File, options: { title?: string; shared?: string; 
     ui.sheet.scrollTo(0, 0);
     ui.status.textContent = `${song.notes.length} notes / ${song.bpm} bpm`;
     if (save && !record) ui.status.textContent += " / couldn’t save in this browser";
-    if (pdf) {
-      pdfMessage.textContent = checkMessage;
+    if (pdf?.edition) {
+      pdfMessage.textContent = "original PDF / matching MIDI from mfiles";
       pdfProgress.hidden = false;
       cancelPdf.hidden = useMidi.hidden = true;
-      if (alternative) offerMidi(alternative);
-      if (pdf.edition) nextCursor?.goTo(0);
-      else enableComparison(nextSong, record, request.signal);
+      nextCursor?.goTo(0);
+    } else if (checkUpload) {
+      // Make the sheet usable immediately. Late results may only affect the
+      // same song, never a newer import or a forgotten browser entry.
+      pdfProgress.hidden = false;
+      cancelPdf.hidden = useMidi.hidden = true;
+      pdfMessage.textContent = "checking free MIDI libraries…";
+      const hints = [libraryName, pdf?.title ?? ""];
+      const library = pdf?.library ?? await listSongs().catch(() => []);
+      if (request.signal.aborted) return;
+      const { match, unavailable } = await compareMidi(nextSong, library, reference, request.signal, hints);
+      if (request.signal.aborted) return;
+      canShare = !pdfUpload || !!match?.agrees;
+      let message = match ? describeMatch(nextSong, match) :
+        (unavailable ? "search incomplete" : "no matching MIDI found") + " / playback unverified";
+      if (pdf?.reader === "optical") message = "read from images / " + message;
+      if (saved?.pdfHash && saved.pdfVersion !== PDF_READER_VERSION)
+        message += " / upload the original PDF to update this score";
+      pdfMessage.textContent = message;
+      if (match?.source && match.href) {
+        midiSource.href = match.href;
+        midiSource.textContent = match.source + " ↗";
+        midiSource.hidden = false;
+      } else if (match?.source) pdfMessage.textContent += " / " + match.source;
+      if (match && !match.agrees) offerMidi(match.file, match.firstDifference);
+      if (match?.agrees && record && currentRecord === record) {
+        const bytes = await match.file.arrayBuffer();
+        if (request.signal.aborted || currentRecord !== record) return;
+        record.reference = { name: match.file.name, file: bytes, source: match.source, href: match.href };
+        await saveSong(record).catch(() => {
+          if (!request.signal.aborted) pdfMessage.textContent += " / couldn’t save pairing";
+        });
+      }
+      if (!request.signal.aborted) enableComparison(nextSong, record, request.signal);
     }
   } catch (err) {
     if (request.signal.aborted) return;

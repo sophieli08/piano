@@ -45,7 +45,7 @@
    if (pages.length === 0) throw new Error("The PDF has no pages");
 
    // Stack the pages vertically into a single image, as the CLI does.
-@@ -125,43 +134,91 @@
+@@ -125,43 +134,96 @@
  async function loadModels(onProgress: (msg: string, pct?: number) => void) {
    const urls = getModelUrls();
 
@@ -130,6 +130,11 @@
 +        post({ type: "edition", pages });
 +        return;
 +      }
++      const metadata = await pdf.getMetadata().catch(() => null);
++      const title = (metadata?.info as { Title?: string })?.Title;
++      if (typeof title === "string" && title.trim()) {
++        post({ type: "title", title: title.slice(0, 150) });
++      }
 +      const attachments = await pdf.getAttachments();
 +      const midi = Object.values(attachments ?? {}).find(f => /\.midi?$/i.test(f.filename));
 +      if (midi) post({ type: "attachment", name: midi.filename, bytes: midi.content });
@@ -165,7 +170,7 @@
      post({ type: "cv_ready" });
      return;
    }
-@@ -180,19 +237,20 @@
+@@ -180,19 +242,20 @@
      const onProgress = (message: string) => post({ type: "progress", message });
 
      const image = await renderPdf(data.pdfData, onProgress);

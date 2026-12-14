@@ -2,33 +2,82 @@ import type { SavedSong } from "../library";
 import type { Song } from "../types";
 import { compareNotes } from "./compare";
 import { parseMidi } from "./midi";
+import { normalize } from "./signature";
 
 const catalog = ["ode-to-joy", "city-of-stars", "waltz-in-a-minor", "mia-and-sebastians-theme"];
-const key = (name: string) => name.toLowerCase().replace(/\.(pdf|midi?)$/, "")
-  .replace(/\band\b/g, "").replace(/[^a-z0-9]/g, "");
+type Match = ReturnType<typeof compareNotes> & { file: File; bpm: number; source?: string; href?: string };
 
-export function savedReference(song?: SavedSong) {
-  return song?.reference && new File([song.reference.file], song.reference.name);
+type Reference = File & { source?: string; href?: string };
+
+export function savedReference(song?: SavedSong): Reference | undefined {
+  if (!song?.reference) return;
+  const { name, file, source, href } = song.reference;
+  return Object.assign(new File([file], name), { source, href });
 }
 
-async function check(score: Song, file: File) {
+export async function checkMidi(score: Song, file: File): Promise<Match> {
   const reference = await parseMidi(file, true);
-  const result = compareNotes(score.notes, reference.notes);
-  const tempo = score.bpm === reference.bpm ? "" : ` / MIDI starts at ${reference.bpm} bpm`;
-  const message = result.agrees ? "pitches + rhythm match" + tempo :
-    result.matched === result.total ? "note lengths differ" :
-    `mismatch / ${result.matched}/${result.total} note starts match`;
-  return { file, message, ...result };
+  return { file, bpm: reference.bpm, ...compareNotes(score.notes, reference.notes) };
 }
 
-export async function compareMidi(score: Song, library: SavedSong[], selected: File | undefined, signal: AbortSignal) {
-  if (selected) return check(score, selected);
+export function describeMatch(score: Song, result: Match) {
+  const tempo = score.bpm === result.bpm ? "" : " / MIDI starts at " + result.bpm + " bpm";
+  const detail = result.agrees ? "pitches + rhythm match" + tempo :
+    (result.matched === result.total ? "note lengths differ" :
+      `${result.matched}/${result.total} note starts match`) + " / playback unverified";
+  return result.file.name + " / " + detail;
+}
+
+function better(first?: Match, second?: Match) {
+  if (!first || !second) return first ?? second;
+  if (first.ratio !== second.ratio) return first.ratio > second.ratio ? first : second;
+  return first.lengths >= second.lengths ? first : second;
+}
+
+function searchOnline(score: Song, hints: string[], signal: AbortSignal) {
+  return new Promise<{ match?: Match; unavailable: boolean }>((resolve, reject) => {
+    const worker = new Worker(new URL("./lookup.worker.ts", import.meta.url), { type: "module" });
+    let match: Match | undefined;
+    const finish = (unavailable: boolean) => {
+      clearTimeout(timeout);
+      worker.terminate();
+      signal.removeEventListener("abort", abort);
+      if (signal.aborted) reject(signal.reason);
+      else resolve({ match, unavailable });
+    };
+    const abort = () => finish(true);
+    const timeout = setTimeout(abort, 6000);
+    signal.addEventListener("abort", abort, { once: true });
+    worker.onerror = () => finish(true);
+    worker.onmessage = ({ data }) => {
+      if (data.done) return finish(data.unavailable);
+      match = better(match, data);
+      if (match?.agrees) finish(false);
+    };
+    worker.postMessage({ score, hints });
+  });
+}
+
+export async function compareMidi(score: Song, library: SavedSong[], selected: Reference | undefined,
+  signal: AbortSignal, hints: string[] = []) {
+  // A confirmed saved pairing also works on a later visit without a connection.
+  let paired: Match | undefined;
+  if (selected) {
+    paired = await checkMidi(score, selected).catch(() => undefined);
+    signal.throwIfAborted();
+    if (paired) {
+      paired.source = selected.source;
+      paired.href = selected.href;
+      if (paired.agrees) return { match: paired, unavailable: false };
+    }
+  }
+
   const candidates = library.filter(s => /\.midi?$/i.test(s.name)).map(s => ({
-    name: s.name, read: async () => new File([s.file], s.name),
+    name: s.name, read: async () => new File([s.file], s.name), source: "your songs",
   }));
   for (const id of catalog) {
     const name = id + ".mid";
-    candidates.push({ name, read: async () => {
+    candidates.push({ name, source: "built-in arrangement", read: async () => {
       const res = await fetch(import.meta.env.BASE_URL + "songs/" + name, {
         signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
       });
@@ -36,16 +85,15 @@ export async function compareMidi(score: Song, library: SavedSong[], selected: F
       return new File([await res.blob()], name);
     } });
   }
-  // A title alone can suggest a reference but cannot confirm an arrangement.
-  const results = await Promise.all(candidates.map(async c => {
+  const online = searchOnline(score, [score.title, ...hints], signal).catch(() => ({ match: undefined, unavailable: true }));
+  const local = await Promise.all(candidates.map(async c => {
     try {
-      const file = await c.read();
-      signal.throwIfAborted();
-      const result = await check(score, file);
-      if (key(score.title) === key(c.name) || (result.ratio >= 0.8 && result.matched >= 8))
-        return result;
-    } catch { /* One broken or unavailable file shouldn't block the score. */ }
+      const result = await checkMidi(score, await c.read());
+      if (result.agrees || normalize(score.title) === normalize(c.name) || (result.ratio >= 0.8 && result.matched >= 8))
+        return { ...result, source: c.source };
+    } catch { /* Skip individual missing or unreadable references. */ }
   }));
-  return results.filter(r => r !== undefined)
-    .sort((a, b) => b.ratio - a.ratio || b.lengths - a.lengths)[0];
+  const { match, unavailable } = await online;
+  signal.throwIfAborted();
+  return { match: [paired, ...local].reduce<Match | undefined>(better, match), unavailable };
 }

@@ -1,6 +1,6 @@
 // Change the cache schema only when the transcription output changes.
 export const PDF_READER_VERSION = 3;
-const WORKER_BUILD = 5;
+const WORKER_BUILD = 6;
 
 export async function fingerprint(data: ArrayBuffer) {
   const digest = await crypto.subtle.digest("SHA-256", data);
@@ -8,7 +8,7 @@ export async function fingerprint(data: ArrayBuffer) {
 }
 
 export interface PrintedPage { image: Blob; heads: [number, number][] }
-type Result = { pages: PrintedPage[] } | { playable: File; optical: boolean; attached?: File };
+type Result = { pages: PrintedPage[] } | { playable: File; optical: boolean; attached?: File; title?: string };
 
 // Reuse initialized inference sessions for consecutive imports. A failed or
 // canceled job discards its worker, including any messages still in flight.
@@ -24,6 +24,7 @@ export async function recognizePdf(name: string, pdfData: ArrayBuffer, signal: A
   idle = undefined;
   let optical = false;
   let attached: File | undefined;
+  let title: string | undefined;
   let cancel: () => void;
   try {
     const result = await new Promise<Result>((resolve, reject) => {
@@ -33,6 +34,7 @@ export async function recognizePdf(name: string, pdfData: ArrayBuffer, signal: A
       worker.onmessageerror = () => reject(new Error("the PDF reader stopped unexpectedly"));
       worker.onmessage = ({ data }) => {
         switch (data.type) {
+          case "title": title = data.title; break;
           case "attachment":
             attached = new File([data.bytes], data.name);
             break;
@@ -59,7 +61,7 @@ export async function recognizePdf(name: string, pdfData: ArrayBuffer, signal: A
           case "edition": resolve({ pages: data.pages }); break;
           case "done":
             resolve({ playable: new File([data.musicxml], name.replace(/\.pdf$/i, "") + ".musicxml"),
-              optical, attached });
+              optical, attached, title });
             break;
           case "error": reject(new Error(data.error)); break;
         }

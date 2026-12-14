@@ -19,11 +19,15 @@ To publish, open the private `.pianokey` file using the upload control on the pr
 
 The API needs a private Vercel Blob store and a random `PIANO_PUBLISH_KEY` secret matching the key file. Keep the file outside version control. Rotating the secret invalidates existing publisher sessions. Plain Vite serves the local library without the production API.
 
-### Checking PDF playback
+### Checking uploaded scores
 
-Select or drop a PDF together with a matching MIDI, or use **add MIDI** after import. Pairings are saved in this browser. Each import checks for an explicit or remembered reference, a MIDI attachment, saved MIDI songs and the four demo MIDIs. The demo references use the existing arrangements in `public/songs`. A filename alone can suggest a file but never establishes a match.
+Upload a PDF or MusicXML file by itself. Playback becomes available while a background worker looks for a MIDI. The app checks remembered or attached files, saved songs and built-in arrangements. It compares pitch patterns locally with an index of [mfiles](https://www.mfiles.co.uk/classical-midi.htm) and [Mutopia](https://www.mutopiaproject.org/) pieces. It also matches titles locally against [BitMidi](https://bitmidi.com/about) catalog phrases. Requests can reveal the candidate piece to the provider. The lookup sends only public catalog phrases or identifiers, never the uploaded file, raw filename or notes.
 
-The comparison ignores count-ins, track order and tempo changes. It checks each pitch once, within 1/16 of a quarter note, allowing small articulation gaps. The app reports differences and offers **open MIDI instead** for standalone playback, including when the optical reader is still running and you supplied a MIDI. A missing reference leaves the score unverified. Matching a MIDI does not check every performance detail or guarantee that two arrangements are identical.
+The worker fetches up to four candidates from each lookup and stops after six seconds. A title or similar melody alone never establishes a match. The comparison ignores count-ins, track order and tempo changes. It checks every pitch and note start within 1/16 of a quarter note and allows duration differences up to 20% or 1/16 of a quarter note, whichever is larger. It reports a different starting tempo separately. A matching MIDI cannot verify all performance details.
+
+Confirmed pairings are saved in this browser and checked again when reopened. If the closest arrangement differs, **first difference** jumps to the earliest discrepancy and **open MIDI instead** plays the alternative separately. Missing matches and incomplete searches leave playback unverified. You can still choose a reference manually or drop a PDF together with a MIDI.
+
+To refresh the catalogs, run `node scripts/index-midi.mjs /path/to/cache` with a fresh directory outside the repository, then `node scripts/index-titles.mjs`. Commit only the generated indexes in `public/`. The Mutopia relay in `api/midi.js` requires Vercel functions and accepts only listed file digests.
 
 For the [mfiles edition of Liebestraum No. 3](https://www.mfiles.co.uk/scores/franz-liszt-liebestraum-3.htm), the app verifies the exact PDF and MIDI by SHA-256. It fetches the publisher’s MIDI directly on first use unless supplied locally. The request uses a fixed public URL with no PDF, filename or digest from the user. This edition plays from the MIDI tempo map and shows the original printed pages. Cursor positions within a bar are approximate, particularly in cadenzas. The PDF and MIDI are kept together in the browser. Other editions go through the standard reader.
 

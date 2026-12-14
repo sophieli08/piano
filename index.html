@@ -18,7 +18,7 @@
     </a>
     <h1>piano ♪</h1>
     <div class="load">
-      <label class="btn file" title="Upload a PDF with an optional matching MIDI, MusicXML or MIDI">
+      <label class="btn file" title="Upload a PDF, MusicXML or MIDI. We look for a matching MIDI automatically.">
         <input id="file" type="file" multiple accept=".pdf,application/pdf,.mid,.midi,.musicxml,.xml,.mxl,.pianokey" aria-label="Upload sheet music">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
         <span>upload<span class="long"> sheet music</span></span>
@@ -62,7 +62,9 @@
   <main>
     <div id="pdf-progress" hidden>
       <span id="pdf-message" role="status"></span>
+      <a id="midi-source" target="_blank" rel="noopener noreferrer" hidden></a>
       <button id="cancel-pdf" class="link" type="button">cancel</button>
+      <button id="difference" class="link" type="button" hidden>first difference</button>
       <button id="add-midi" class="link" type="button" hidden>add MIDI</button>
       <input id="reference" type="file" accept=".mid,.midi" hidden>
       <button id="use-midi" class="link" type="button" hidden>open MIDI instead</button>
@@ -136,7 +138,7 @@
       <div class="keyboard-scroll"><div id="keyboard" class="keyboard show-names show-hints"></div></div>
     </section>
     <footer>
-      <span>upload PDF (+ matching MIDI), MusicXML or MIDI / free scores on <a href="https://musescore.com/" target="_blank" rel="noopener">musescore</a> + <a href="https://imslp.org/" target="_blank" rel="noopener">imslp</a></span>
+      <span>upload PDF, MusicXML or MIDI / automatic MIDI check / free scores on <a href="https://musescore.com/" target="_blank" rel="noopener">musescore</a> + <a href="https://imslp.org/" target="_blank" rel="noopener">imslp</a></span>
       <details class="shortcuts">
         <summary class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1m4 0h.1m4 0h.1m4 0h.1M6 12h.1m4 0h.1m4 0h.1m4 0h.1M9 15h6"/></svg>keyboard shortcuts</summary>
         <div class="panel">
