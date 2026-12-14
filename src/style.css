@@ -3,9 +3,9 @@
 :root {
   --serif: "EB Garamond", Garamond, "Times New Roman", serif;
   --text: 17px;
-  --ink: #1a1a1a;
-  --muted: #8a8a8a;
-  --line: #e6e6e6;
+  --ink: #6f8fd6;
+  --muted: #93abe3;
+  --line: #ccd7f1;
   --right: #6f8fd8;   /* right hand */
   --left: #e39a6b;    /* left hand */
   --you: #8cc49a;     /* you */
@@ -21,8 +21,10 @@ body {
 a { color: inherit; }
 
 .top { text-align: center; padding: 40px 20px 16px; position: relative; }
-.top .home { position: absolute; left: 24px; top: 24px; text-decoration: none; color: var(--muted); }
-.top .home:hover { color: var(--ink); }
+.top .home { position: absolute; left: 24px; top: 24px; display: block; width: 210px; border-radius: 4px; }
+.home img { display: block; width: 100%; height: auto; }
+.home:hover img { filter: brightness(.92); }
+.home:focus-visible, .options input:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .top h1 { font-weight: 400; font-size: 52px; line-height: 1; }
 .sub { color: var(--muted); margin-top: 6px; }
 
@@ -36,7 +38,7 @@ button, select, input { font: inherit; color: inherit; }
 }
 .btn:hover:not(:disabled) { border-color: var(--ink); }
 .btn:disabled { opacity: .4; cursor: default; }
-.btn.set { background: #f3f3f3; border-color: var(--ink); }
+.btn.set { background: #eef2fb; border-color: var(--ink); }
 .toggle[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
 .toggle.right[aria-pressed="true"] { border-color: var(--right); }
 .toggle.left[aria-pressed="true"] { border-color: var(--left); }
@@ -78,6 +80,20 @@ input[type=range] { accent-color: var(--ink); }
 .keyboard-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
 .options { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; color: var(--muted); font-size: 15px; margin-bottom: 8px; }
 .options label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+.options input[type=checkbox] {
+  appearance: none; display: grid; place-items: center; width: 14px; height: 14px;
+  border: 1px solid var(--muted); border-radius: 3px; background: white; cursor: pointer;
+}
+.options input:checked { background: var(--ink); border-color: var(--ink); }
+.options input:checked::after {
+  content: ""; width: 4px; height: 8px; margin-top: -2px;
+  border: solid white; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.options label:hover { color: var(--ink); }
+@media (forced-colors: active) {
+  .options input[type=checkbox] { appearance: auto; }
+  .options input:checked::after { content: none; }
+}
 .legend { margin-left: auto; display: flex; gap: 6px; align-items: center; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: 8px; }
 .dot.right { background: var(--right); } .dot.left { background: var(--left); } .dot.you { background: var(--you); }
@@ -100,7 +116,7 @@ input[type=range] { accent-color: var(--ink); }
 .key.right.left { background: linear-gradient(90deg, var(--left) 50%, var(--right) 50%) !important; }
 
 .key .name, .key .hint { font-size: 10px; line-height: 1.1; pointer-events: none; opacity: 0; }
-.key.white .name, .key.white .hint { color: #777; }
+.key.white .name, .key.white .hint { color: var(--ink); }
 .key .hint { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; }
 .key.white.c .name { opacity: .9; color: var(--ink); }
 .show-hints .key .hint { opacity: .8; }
@@ -116,7 +132,8 @@ kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12
 @media (max-width: 700px) {
   :root { --text: 15px; }
   .top h1 { font-size: 40px; }
-  .top .home { position: static; display: block; margin-bottom: 10px; }
+  .top { padding-top: 20px; }
+  .top .home { position: static; width: 160px; margin-bottom: 10px; }
   .keyboard { height: 170px; min-width: 1300px; }
   .legend { margin-left: 0; }
   .help { display: none; } /* computer-keyboard shortcuts mean nothing on a phone */

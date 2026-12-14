@@ -212,7 +212,7 @@ function togglePlay() {
 ui.play.addEventListener("click", togglePlay);
 ui.restart.addEventListener("click", () => player.seek(loopFrom ?? 0));
 window.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !(e.target as HTMLElement).matches("input[type=text], textarea")) {
+  if (e.code === "Space" && !(e.target as HTMLElement).matches("input[type=text], input[type=checkbox], textarea")) {
     e.preventDefault();
     togglePlay();
   }
