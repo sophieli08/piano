@@ -5,6 +5,7 @@ export interface NoteEvent {
   midi: number;
   start: number;
   duration: number;
+  soundDuration?: number; // includes sustain after the key goes up
   velocity: number;
   hand: Hand;
 }

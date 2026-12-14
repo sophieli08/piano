@@ -114,13 +114,13 @@ export class MicPractice {
         if (stable >= 2 && time - lastMatch > 85) {
           for (const midi of heard) blocked.add(midi);
           pos++;
-          if (pos === steps.length) return this.stop(`finished · ${pos} of ${pos} matched`);
+          if (pos === steps.length) return this.stop(`finished / ${pos} of ${pos} matched`);
           this.seek(steps[pos].beat);
           lastMatch = time;
           stable = 0;
         }
         const target = steps[pos].notes.map(noteName).join(" + ");
-        const message = `${pos} of ${steps.length} matched · play ${target}` + (names ? ` · heard ${names}` : "");
+        const message = `${pos} of ${steps.length} matched / play ${target}` + (names ? ` / heard ${names}` : "");
         if (this.feedback.textContent !== message) this.feedback.textContent = message;
         requestAnimationFrame(frame);
       };

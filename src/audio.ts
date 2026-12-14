@@ -14,7 +14,8 @@ urls["C8"] = "C8.mp3";
 
 export const sampler = new Tone.Sampler({
   urls,
-  release: 1,
+  release: 0.22,
+  volume: -5,
   baseUrl: "https://tonejs.github.io/audio/salamander/",
 }).toDestination();
 

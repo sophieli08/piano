@@ -1,6 +1,6 @@
 import * as Tone from "tone";
 import { noteName } from "./noteNames";
-import type { Hand, Song } from "./types";
+import type { Hand, NoteEvent, Song } from "./types";
 
 export interface PlayerHooks {
   press(midi: number, hand: Hand): void;
@@ -17,6 +17,7 @@ export class Player {
   private transport = Tone.getTransport();
   private song?: Song;
   private speed = 1;
+  private voices = new Map<number, NoteEvent>();
   private held = new Map<string, number>(); // "hand:midi" -> overlapping count
   readonly sound: Record<Hand, boolean> = { right: true, left: true };
   private swing = false;
@@ -26,7 +27,10 @@ export class Player {
     private hooks: PlayerHooks,
   ) {
     // Notes still held when a loop jumps back would never get their release event.
-    this.transport.on("loop", () => Tone.getDraw().schedule(() => this.silence(), Tone.now()));
+    this.transport.on("loop", (time) => {
+      this.releaseVoices(time);
+      Tone.getDraw().schedule(() => this.clearKeys(), time);
+    });
   }
 
   private ticks = (beat: number) => `${Math.round(beat * this.transport.PPQ)}i`;
@@ -66,11 +70,19 @@ export class Player {
       const end = this.time(n.start + n.duration);
       this.transport.schedule((time) => {
         if (this.sound[n.hand] && this.sampler.loaded) {
-          const secs = ((end - start) * 60) / this.transport.bpm.value;
-          this.sampler.triggerAttackRelease(noteName(n.midi), secs, time, n.velocity);
+          const pitch = noteName(n.midi);
+          if (this.voices.has(n.midi)) this.sampler.triggerRelease(pitch, time);
+          this.sampler.triggerAttack(pitch, time, n.velocity);
+          this.voices.set(n.midi, n);
         }
         Tone.getDraw().schedule(() => this.down(n.midi, n.hand), time);
       }, this.ticks(start));
+      // Release on the transport clock so speed changes also affect held notes.
+      this.transport.schedule((time) => {
+        if (this.voices.get(n.midi) !== n) return; // already struck again
+        this.sampler.triggerRelease(noteName(n.midi), time);
+        this.voices.delete(n.midi);
+      }, this.ticks(this.time(n.start + (n.soundDuration ?? n.duration))));
       this.transport.schedule((time) => {
         Tone.getDraw().schedule(() => this.up(n.midi, n.hand), time);
       }, this.ticks(start + (end - start) * 0.95)); // tiny gap so repeated notes visibly re-press
@@ -172,11 +184,16 @@ export class Player {
     // Transport schedules upcoming keys and cursor moves ahead of the audio.
     // Drop those pending draws before seeking, pausing or loading a score.
     Tone.getDraw().cancel(0);
-    this.silence();
+    this.releaseVoices(Tone.immediate());
+    this.clearKeys();
   }
 
-  private silence() {
-    if (this.sampler.loaded) this.sampler.releaseAll();
+  private releaseVoices(time: number) {
+    for (const midi of this.voices.keys()) this.sampler.triggerRelease(noteName(midi), time);
+    this.voices.clear();
+  }
+
+  private clearKeys() {
     for (const k of this.held.keys()) {
       const [hand, midi] = k.split(":");
       this.hooks.release(Number(midi), hand as Hand);

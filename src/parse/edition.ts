@@ -4,23 +4,24 @@ import { fingerprint, type PrintedPage } from "./pdf";
 
 // Page coordinates and bar numbers apply only to this exact published edition.
 // https://www.mfiles.co.uk/scores/franz-liszt-liebestraum-3.htm
-const pdfHash = "d705ac1553a31753af68d5393e5c2023087c9d97d168e707ba4bfb0429086c39";
+export const pdfHash = "d705ac1553a31753af68d5393e5c2023087c9d97d168e707ba4bfb0429086c39";
 const midiHash = "4c371021585ed6cf5f86aafb7ad4d9069815f75088faa4a185d7fde595502eb1";
 const filename = "franz-liszt-liebestraum-3.mid";
 
 export async function publisherMidi(hash: string, local: File | undefined, signal: AbortSignal) {
   if (hash !== pdfHash) return;
+  if (local && await fingerprint(await local.arrayBuffer()) !== midiHash) local = undefined;
   if (!local) {
     // Fixed publisher URL only. No upload, filename or hash is sent.
     const res = await fetch("https://www.mfiles.co.uk/downloads/" + filename, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
       credentials: "omit", referrerPolicy: "no-referrer",
     });
-    if (!res.ok) return;
+    if (!res.ok) throw new Error("matching MIDI unavailable");
     local = new File([await res.blob()], filename);
   }
   const bytes = await local.arrayBuffer();
-  if (await fingerprint(bytes) !== midiHash) return;
+  if (await fingerprint(bytes) !== midiHash) throw new Error("publisher MIDI has changed");
   return { file: local, midi: new Midi(bytes) };
 }
 
@@ -116,4 +117,16 @@ export function renderEdition(pages: PrintedPage[], midi: Midi, container: HTMLE
       viewport.scrollLeft += rect.left - bounds.left - bounds.width / 2;
   }};
   return { song, cursor };
+}
+
+// Keep the edition at its source. A revised PDF needs its own timing map.
+export async function publisherScore(signal: AbortSignal) {
+  const name = "franz-liszt-liebestraum-3.pdf";
+  const res = await fetch("https://www.mfiles.co.uk/scores/" + name, {
+    credentials: "omit", referrerPolicy: "no-referrer", signal,
+  });
+  if (!res.ok) throw new Error("publisher score unavailable");
+  const bytes = await res.arrayBuffer();
+  if (await fingerprint(bytes) !== pdfHash) throw new Error("publisher score has changed");
+  return new File([bytes], name, { type: "application/pdf" });
 }

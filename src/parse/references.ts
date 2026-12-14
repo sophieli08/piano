@@ -14,10 +14,10 @@ export function savedReference(song?: SavedSong) {
 async function check(score: Song, file: File) {
   const reference = await parseMidi(file, true);
   const result = compareNotes(score.notes, reference.notes);
-  const tempo = score.bpm === reference.bpm ? "" : ` · MIDI starts at ${reference.bpm} bpm`;
+  const tempo = score.bpm === reference.bpm ? "" : ` / MIDI starts at ${reference.bpm} bpm`;
   const message = result.agrees ? "pitches + rhythm match" + tempo :
     result.matched === result.total ? "note lengths differ" :
-    `mismatch · ${result.matched}/${result.total} note starts match`;
+    `mismatch / ${result.matched}/${result.total} note starts match`;
   return { file, message, ...result };
 }
 

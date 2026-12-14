@@ -6,7 +6,8 @@ import { type SavedSong, forgetSong, getSong, listSongs, saveSong } from "./libr
 import { noteName } from "./noteNames";
 import { parseMidi } from "./parse/midi";
 import { PDF_READER_VERSION } from "./parse/pdf";
-import { renderEdition } from "./parse/edition";
+import { sharedList, sharedFile, unlockPublishing, publish, removeShared } from "./shared";
+import { renderEdition, pdfHash, publisherScore } from "./parse/edition";
 import { importPdf, isPdf } from "./parse/importPdf";
 import { compareMidi } from "./parse/references";
 import { Player } from "./player";
@@ -112,7 +113,7 @@ function showNow() {
       .join(" ");
   const r = byHand("right");
   const l = byHand("left");
-  ui.now.innerHTML = [l && `<span class="left">${l}</span>`, r && `<span class="right">${r}</span>`].filter(Boolean).join("  ·  ");
+  ui.now.innerHTML = [l && `<span class="left">${l}</span>`, r && `<span class="right">${r}</span>`].filter(Boolean).join("  /  ");
 }
 
 // The keyboard is always the full 88 keys; this just moves the letter hints with the octave.
@@ -147,7 +148,105 @@ new ResizeObserver(() => {
   updateRange();
 }).observe(scroller);
 
-let savedName: string | undefined; // set when the current song is one of "your songs"
+let publisher = false;
+let currentRecord: SavedSong | undefined;
+let sharedId: string | undefined;
+let canShare = false;
+const editor = $<HTMLDialogElement>("song-editor");
+const newTitle = $<HTMLInputElement>("new-title");
+const reviewed = $<HTMLInputElement>("checked");
+const confirmEdit = $<HTMLButtonElement>("confirm");
+
+function updateActions() {
+  ui.forget.hidden = $("rename").hidden = !currentRecord;
+  $("share").hidden = !publisher || !currentRecord || currentRecord.pdfHash === pdfHash;
+  $("unshare").hidden = !publisher || !sharedId;
+}
+
+async function refreshShared() {
+  const result = await sharedList();
+  publisher = result.publisher;
+  const focused = document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.shared : undefined;
+  $("shared").replaceChildren(...result.songs.sort((a,b) => a.title.localeCompare(b.title)).map(s => {
+    const choice = document.createElement("button");
+    choice.type = "button";
+    choice.dataset.shared = s.id;
+    choice.textContent = s.title;
+    return choice;
+  }));
+  if (focused) [...$("shared").querySelectorAll("button")].find(b => b.dataset.shared === focused)?.focus();
+  $("shared-songs").hidden = !result.songs.length;
+  updateActions();
+}
+
+async function activate(file: File) {
+  try {
+    await unlockPublishing(file);
+    await refreshShared();
+    ui.status.textContent = publisher ? "publisher enabled / choose a saved song to share" : "enable cookies to publish";
+  } catch {
+    ui.status.textContent = "couldn’t enable sharing / check your publisher key";
+  }
+}
+
+function editSong(action: "rename" | "share" | "unpublish") {
+  const record = currentRecord, id = sharedId;
+  const sharing = action === "share";
+  const blocked = sharing && !canShare;
+  $("edit-heading").textContent = action === "rename" ? "rename song" :
+    (sharing ? "share " : "unpublish ") + song?.title + "?";
+  newTitle.hidden = newTitle.disabled = action !== "rename";
+  newTitle.value = (record?.title ?? "").slice(0,90);
+  reviewed.checked = false;
+  $("review").hidden = reviewed.disabled = !sharing || blocked;
+  reviewed.required = sharing && !blocked;
+  $("edit-message").textContent = blocked ? "add a matching MIDI before sharing this PDF transcription." :
+    sharing ? "everyone will be able to open this score." + (record?.pdfHash ? " your original PDF stays in this browser." : "") :
+    action === "unpublish" ? "this removes the shared copy for everyone." : "";
+  confirmEdit.hidden = blocked;
+  confirmEdit.disabled = false;
+  confirmEdit.textContent = action === "rename" ? "save" : sharing ? "share with everyone" : action;
+  $("edit-form").onsubmit = async event => {
+    event.preventDefault();
+    if (blocked || confirmEdit.disabled || currentRecord !== record || sharedId !== id) return;
+    confirmEdit.disabled = true;
+    try {
+      if (action === "rename" && record) {
+        const title = newTitle.value.trim();
+        if (!title) throw new Error("enter a song title");
+        await saveSong({ ...record, title });
+        record.title = title;
+        if (song && currentRecord === record) ui.title.textContent = song.title = title;
+        await refreshMine();
+      } else if (sharing && record && reviewed.checked && canShare) {
+        await publish(record);
+        await refreshShared();
+        ui.status.textContent = "added to shared songs";
+      } else if (action === "unpublish" && id) {
+        await removeShared(id);
+        sharedId = undefined;
+        await refreshShared();
+        ui.status.textContent = "removed from shared songs";
+      }
+      editor.close();
+    } catch (e) {
+      $("edit-message").textContent = e instanceof Error ? e.message : "couldn’t save changes";
+    } finally {
+      confirmEdit.disabled = false;
+    }
+  };
+  editor.showModal();
+  if (!newTitle.hidden) newTitle.select();
+}
+$("rename").onclick = () => editSong("rename");
+$("share").onclick = () => editSong("share");
+$("unshare").onclick = () => editSong("unpublish");
+$("dismiss").onclick = () => editor.close();
+void refreshShared().catch(() => {}); // local songs still work offline
+ui.songs.addEventListener("toggle", () => {
+  if (ui.songs.open) void refreshShared().catch(() => {});
+});
+
 let currentLoad: AbortController | undefined;
 function beginLoad() {
   currentLoad?.abort();
@@ -177,22 +276,24 @@ function enableComparison(score: Song, record: SavedSong | undefined, signal: Ab
     referenceInput.value = "";
     if (!chosen || signal.aborted) return;
     useMidi.hidden = true;
+    canShare = false;
     try {
       const result = await compareMidi(score, [], chosen, signal);
       if (!result || signal.aborted) return;
-      pdfMessage.textContent = chosen.name + " · " + result.message;
+      pdfMessage.textContent = chosen.name + " / " + result.message;
       addMidi.textContent = "change MIDI";
       if (!result.agrees) offerMidi(chosen);
-      if (record && savedName) {
+      canShare = result.agrees;
+      if (record && currentRecord === record) {
         const bytes = await chosen.arrayBuffer();
-        if (signal.aborted || !savedName) return;
+        if (signal.aborted || currentRecord !== record) return;
         record.reference = { name: chosen.name, file: bytes };
         await saveSong(record).catch(() => {
-          if (!signal.aborted) pdfMessage.textContent += " · couldn’t save pairing";
+          if (!signal.aborted) pdfMessage.textContent += " / couldn’t save pairing";
         });
       }
     } catch {
-      if (!signal.aborted) pdfMessage.textContent = "couldn’t read that MIDI · try another file";
+      if (!signal.aborted) pdfMessage.textContent = "couldn’t read that MIDI / try another file";
     }
   };
 }
@@ -212,7 +313,7 @@ cancelPdf.addEventListener("click", () => {
 });
 
 /** Load a file. Uploads (`save`) are also remembered under "your songs". */
-async function loadFile(file: File, options: { reference?: File; save?: boolean; saved?: SavedSong; request?: AbortController } = {}) {
+async function loadFile(file: File, options: { title?: string; shared?: string; reference?: File; save?: boolean; saved?: SavedSong; request?: AbortController } = {}) {
   const { save, saved, request = beginLoad() } = options;
   const libraryName = saved?.name ?? file.name;
   const pdfUpload = isPdf(file) || !!saved?.pdfHash || /\.pdf$/i.test(libraryName);
@@ -252,33 +353,36 @@ async function loadFile(file: File, options: { reference?: File; save?: boolean;
     }
     request.signal.throwIfAborted();
     if (!nextSong.notes.length) throw new Error("no notes found");
-    let name = saved?.name;
+    let verified = !pdfUpload;
     let reference = pdf?.reference;
     let checkMessage = "";
     let alternative: File | undefined;
     if (pdf?.edition) {
-      checkMessage = "original PDF · matching MIDI from mfiles";
+      checkMessage = "original PDF / matching MIDI from mfiles";
     } else if (pdf) {
       nextSong.title = libraryName.replace(/\.pdf$/i, "");
       pdfMessage.textContent = "comparing notes with MIDI…";
       try {
         const result = await compareMidi(nextSong, pdf.library, reference, request.signal);
         if (result) {
-          checkMessage = result.file.name + " · " + result.message;
+          checkMessage = result.file.name + " / " + result.message;
+          verified = result.agrees;
           if (result.agrees) reference = result.file;
           else alternative = result.file;
         } else {
-          checkMessage = "no matching MIDI found · playback unverified";
+          checkMessage = "no matching MIDI found / playback unverified";
         }
       } catch {
         reference = undefined;
-        checkMessage = "couldn’t read that MIDI · playback unverified";
+        checkMessage = "couldn’t read that MIDI / playback unverified";
       }
-      if (pdf.reader === "optical") checkMessage = "read from images · " + checkMessage;
+      if (pdf.reader === "optical") checkMessage = "read from images / " + checkMessage;
       if (saved && saved.pdfVersion !== PDF_READER_VERSION)
-        checkMessage += " · upload the original PDF to update this score";
+        checkMessage += " / upload the original PDF to update this score";
     }
     request.signal.throwIfAborted();
+    const previous = pdf?.library.find(s => s.pdfHash === pdf.hash && s.name === libraryName);
+    nextSong.title = options.title ?? saved?.title ?? previous?.title ?? nextSong.title;
     let record = saved;
     if (save) {
       const bytes = await playable.arrayBuffer();
@@ -292,11 +396,10 @@ async function loadFile(file: File, options: { reference?: File; save?: boolean;
         };
         request.signal.throwIfAborted();
         await saveSong(record);
-        name = libraryName;
         await refreshMine();
       } catch {
         // The score can still play if storage is blocked or full.
-        name = undefined;
+        record = undefined;
       }
     }
     request.signal.throwIfAborted();
@@ -309,8 +412,10 @@ async function loadFile(file: File, options: { reference?: File; save?: boolean;
     song = nextSong;
     ui.swing.checked = !!song.swing;
     player.load(song, ui.swing.checked);
-    savedName = name;
-    ui.forget.hidden = !savedName;
+    currentRecord = record;
+    sharedId = options.shared;
+    canShare = verified;
+    updateActions();
     clearLoop();
     fitKeyboard();
     ui.title.textContent = song.title;
@@ -318,8 +423,8 @@ async function loadFile(file: File, options: { reference?: File; save?: boolean;
     ui.transport.hidden = false;
     document.querySelector<HTMLElement>(".hands")!.hidden = false;
     ui.sheet.scrollTo(0, 0);
-    ui.status.textContent = `${song.notes.length} notes · ${song.bpm} bpm`;
-    if (save && !name) ui.status.textContent += " · couldn’t save in this browser";
+    ui.status.textContent = `${song.notes.length} notes / ${song.bpm} bpm`;
+    if (save && !record) ui.status.textContent += " / couldn’t save in this browser";
     if (pdf) {
       pdfMessage.textContent = checkMessage;
       pdfProgress.hidden = false;
@@ -350,7 +455,8 @@ function upload(files: FileList | null | undefined) {
   const items = Array.from(files);
   const pdf = items.find(isPdf);
   const reference = items.find(f => /\.midi?$/i.test(f.name));
-  if (items.length === 1) void loadFile(items[0], { save: true });
+  if (items.length === 1 && /\.pianokey$/i.test(items[0].name)) void activate(items[0]);
+  else if (items.length === 1) void loadFile(items[0], { save: true });
   else if (items.length === 2 && pdf && reference && pdf !== reference)
     void loadFile(pdf, { save: true, reference });
   else ui.status.textContent = "choose one score, or a PDF together with its MIDI";
@@ -367,10 +473,19 @@ function dismissSongs() {
   songTrigger.focus({ preventScroll: true });
 }
 
-async function openSong({ demo, saved }: DOMStringMap) {
+async function openSong({ demo, saved, shared }: DOMStringMap) {
   const request = beginLoad();
   try {
-    if (demo) {
+    if (shared) {
+      const { file, title } = await sharedFile(shared);
+      request.signal.throwIfAborted();
+      await loadFile(file, { title, shared, request });
+    } else if (demo === "liszt") {
+      ui.status.textContent = "opening Liebestraum No. 3…";
+      const file = await publisherScore(request.signal);
+      request.signal.throwIfAborted();
+      await loadFile(file, { request });
+    } else if (demo) {
       const res = await fetch(`${import.meta.env.BASE_URL}songs/${demo}`, { signal: request.signal });
       if (!res.ok) throw new Error("demo unavailable");
       const file = new File([await res.blob()], demo);
@@ -380,7 +495,11 @@ async function openSong({ demo, saved }: DOMStringMap) {
       const song = await getSong(saved);
       request.signal.throwIfAborted();
       if (!song) throw new Error("saved song unavailable");
-      await loadFile(new File([song.file], song.playbackName ?? song.name), { saved: song, request });
+      // Replace older optical transcriptions of this edition on first open.
+      const upgrade = song.pdfHash === pdfHash && !!song.pdfReader;
+      const file = upgrade ? await publisherScore(request.signal) : new File([song.file], song.playbackName ?? song.name);
+      request.signal.throwIfAborted();
+      await loadFile(file, { saved: song, request, save: upgrade });
     }
   } catch {
     if (!request.signal.aborted) ui.status.textContent = "couldn’t open that song. try choosing it again.";
@@ -436,10 +555,11 @@ async function refreshMine() {
 refreshMine();
 
 ui.forget.addEventListener("click", async () => {
-  if (!savedName) return;
-  await forgetSong(savedName);
-  savedName = undefined;
-  ui.forget.hidden = true;
+  const record = currentRecord;
+  if (!record) return;
+  await forgetSong(record.name);
+  if (record === currentRecord) currentRecord = undefined;
+  updateActions();
   refreshMine();
 });
 
@@ -461,7 +581,7 @@ function setPlaying(playing: boolean) {
 }
 
 function togglePlay() {
-  if (!song) return;
+  if (!song || ui.play.disabled) return;
   practice.stop();
   unlockAudio();
   if (player.playing) {
@@ -558,9 +678,11 @@ const fmt = (beats: number) => {
 // first gesture anywhere unlocks audio
 for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => unlockAudio(), { once: true });
 
+ui.play.disabled = true;
 samplesLoaded.then(() => {
+  ui.play.disabled = false;
   if (ui.status.textContent === "loading piano sounds…") ui.status.textContent = "";
-});
+}).catch(() => { ui.status.textContent = "couldn’t load piano sounds / reload to retry"; });
 
 // Start with a readable score. Audio waits for a user gesture.
 void openSong({ demo: "mia-and-sebastians-theme.musicxml" });

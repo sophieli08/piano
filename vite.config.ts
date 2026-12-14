@@ -7,7 +7,10 @@ const headers = {
 };
 
 export default defineConfig({
-  server: { headers },
+  server: {
+    headers,
+    fs: { deny: [".env", ".env.*", "*.{crt,pem,pianokey}", "**/.git/**", "**/private/**"] },
+  },
   preview: { headers },
   base: "/piano/",
 });

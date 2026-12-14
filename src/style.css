@@ -305,3 +305,17 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
 }
 #pdf-progress { overflow-wrap: anywhere; }
 #pdf-progress .link { margin-inline-start: 6px; }
+
+#song-editor {
+  margin: auto; width: min(390px, 92vw); padding: 24px; border: none;
+  border-radius: var(--radius); color: var(--ink); box-shadow: 0 16px 60px #29396322;
+}
+#song-editor::backdrop { background: #35437035; }
+#edit-form { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+#new-title { cursor: text; width: 100%; border: none; border-radius: 10px; padding: 10px 12px; background: #f2f5ff; }
+#edit-form div { display: flex; gap: 6px; justify-content: end; }
+#confirm { color: white; background: var(--ink); }
+#edit-message:empty { display: none; }
+#review { color: var(--key-ink); }
+#checked { margin-right: 4px; accent-color: var(--ink); }
+.title-row .link { padding-block: 6px; }

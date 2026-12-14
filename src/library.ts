@@ -1,5 +1,5 @@
 // "Your songs": files you've uploaded, kept in this browser's IndexedDB so they
-// show up in the song list next visit. Nothing leaves the browser.
+// show up in the song list next visit. Sharing a reviewed copy is a separate publisher action.
 const DB = "piano";
 const STORE = "songs";
 

@@ -5,3 +5,4 @@ dist
 # copyrighted scores for personal practice: never commit or deploy
 private/
 public/pdf-reader/
+.env*

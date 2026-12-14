@@ -30,3 +30,14 @@ test("rejects empty scores and distinguishes wrong lengths from wrong attacks", 
   assert.equal(result.lengths, 3);
   assert.equal(result.agrees, false);
 });
+
+import { pedalRelease } from "../src/parse/pedal.ts";
+
+test("sustain extends key-up to the next release, respecting repeated and partial controls", () => {
+  const damp = pedalRelease([
+    {ticks: 0, value: 0}, {ticks: 10, value: 64/127}, {ticks: 15, value: 1},
+    {ticks: 25, value: 63/127}, {ticks: 40, value: 1},
+  ], 80);
+  assert.deepEqual([5,10,14,20,25,35,42,80].map(damp), [5,10,25,25,25,35,80,80]);
+  assert.equal(pedalRelease([], 10)(7), 7);
+});

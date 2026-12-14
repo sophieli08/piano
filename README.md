@@ -11,6 +11,14 @@ Teach-yourself-piano page for [sophieli.dev/piano](https://sophieli.dev/piano).
 
 Built with Vite + TypeScript, [Tone.js](https://tonejs.github.io) (audio, Salamander piano samples), [@tonejs/midi](https://github.com/Tonejs/Midi), and [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org).
 
+### Saved and shared songs
+
+Uploads stay in this browser by default. Use **rename** beside the title to change the name in **your songs**. MIDI playback follows tempo changes and sustain pedal releases. The keyboard still shows when each key lifts.
+
+To publish, open the private `.pianokey` file using the upload control on the production site. This enables publishing for 90 days in that browser. Listen through your saved song, choose **share**, confirm that it sounds right and that you can share it, then choose **share with everyone**. PDF transcriptions also need a matching MIDI. Only the playable score and title are published. Score files can contain embedded metadata. To remove a public copy, open it under **shared songs** and choose **unpublish**. Renaming and forgetting a local song only affect your browser.
+
+The API needs a private Vercel Blob store and a random `PIANO_PUBLISH_KEY` secret matching the key file. Keep the file outside version control. Rotating the secret invalidates existing publisher sessions. Plain Vite serves the local library without the production API.
+
 ### Checking PDF playback
 
 Select or drop a PDF together with a matching MIDI, or use **add MIDI** after import. Pairings are saved in this browser. Each import checks for an explicit or remembered reference, a MIDI attachment, saved MIDI songs and the four demo MIDIs. The demo references use the existing arrangements in `public/songs`. A filename alone can suggest a file but never establishes a match.

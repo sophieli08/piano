@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tonejs/midi": "^2.0.28",
+    "@vercel/blob": "^2.9.0",
     "opensheetmusicdisplay": "^3.0.0",
     "tone": "^15.1.22"
   },

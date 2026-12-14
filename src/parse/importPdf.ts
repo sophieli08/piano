@@ -17,7 +17,7 @@ export async function importPdf(file: File, saved: SavedSong | undefined, select
     .sort((a, b) => b.added - a.added)[0];
   let reference = selected ?? savedReference(previous);
   if (bytes && hash) {
-    const edition = await publisherMidi(hash, reference, signal).catch(() => undefined);
+    const edition = await publisherMidi(hash, reference, signal);
     signal.throwIfAborted();
     if (edition) {
       const result = await recognizePdf(file.name, bytes, signal, progress, true);

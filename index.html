@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="only light">
-  <title>piano · Sophie Li</title>
+  <title>piano / Sophie Li</title>
   <meta name="description" content="Upload sheet music and watch the piano play it, at any speed. Or play it yourself with your keyboard.">
   <link rel="icon" type="image/png" sizes="32x32" href="https://www.sophieli.dev/assets/favicon-32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,7 +19,7 @@
     <h1>piano ♪</h1>
     <div class="load">
       <label class="btn file" title="Upload a PDF with an optional matching MIDI, MusicXML or MIDI">
-        <input id="file" type="file" multiple accept=".pdf,application/pdf,.mid,.midi,.musicxml,.xml,.mxl" aria-label="Upload sheet music">
+        <input id="file" type="file" multiple accept=".pdf,application/pdf,.mid,.midi,.musicxml,.xml,.mxl,.pianokey" aria-label="Upload sheet music">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
         <span>upload<span class="long"> sheet music</span></span>
       </label>
@@ -34,8 +34,13 @@
             <button type="button" data-demo="city-of-stars.musicxml">city of stars</button>
             <button type="button" data-demo="waltz-in-a-minor.musicxml">waltz in a minor</button>
             <button type="button" data-demo="mia-and-sebastians-theme.musicxml">mia + sebastian’s theme</button>
+            <button type="button" data-demo="liszt">liebestraum no. 3 <small>mfiles</small></button>
             <button type="button" data-demo="ode-to-joy.musicxml">ode to joy</button>
             <button type="button" data-demo="ode-to-joy.mid">ode to joy <small>MIDI</small></button>
+          </div>
+          <div id="shared-songs" role="group" aria-labelledby="shared-label" hidden>
+            <p id="shared-label">shared songs</p>
+            <div id="shared"></div>
           </div>
           <div id="saved-songs" role="group" aria-labelledby="saved-label" hidden>
             <p id="saved-label">your songs (saved in this browser)</p>
@@ -45,6 +50,15 @@
       </details>
     </div>
   </header>
+  <dialog id="song-editor" aria-labelledby="edit-heading">
+    <form id="edit-form">
+      <h2 id="edit-heading"></h2>
+      <input id="new-title" aria-label="song title" type="text" maxlength="90" required>
+      <label id="review"><input id="checked" type="checkbox"> I listened through the piece, it sounds right, and I have permission to share the score.</label>
+      <p id="edit-message" role="status"></p>
+      <div><button class="btn" type="button" id="dismiss">cancel</button><button class="btn" id="confirm">save</button></div>
+    </form>
+  </dialog>
   <main>
     <div id="pdf-progress" hidden>
       <span id="pdf-message" role="status"></span>
@@ -57,6 +71,9 @@
       <div class="score-header">
         <div class="title-row">
           <h2 id="title" hidden></h2>
+          <button id="rename" class="link" type="button" hidden>rename</button>
+          <button id="share" class="link" type="button" hidden>share</button>
+          <button id="unshare" class="link" type="button" hidden>unpublish</button>
           <button id="forget" class="link" type="button" hidden title="remove from your songs">forget</button>
           <p id="status" role="status">loading piano sounds…</p>
         </div>
@@ -119,7 +136,7 @@
       <div class="keyboard-scroll"><div id="keyboard" class="keyboard show-names show-hints"></div></div>
     </section>
     <footer>
-      <span>upload PDF (+ matching MIDI), MusicXML or MIDI · free scores on <a href="https://musescore.com/" target="_blank" rel="noopener">musescore</a> + <a href="https://imslp.org/" target="_blank" rel="noopener">imslp</a></span>
+      <span>upload PDF (+ matching MIDI), MusicXML or MIDI / free scores on <a href="https://musescore.com/" target="_blank" rel="noopener">musescore</a> + <a href="https://imslp.org/" target="_blank" rel="noopener">imslp</a></span>
       <details class="shortcuts">
         <summary class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1m4 0h.1m4 0h.1m4 0h.1M6 12h.1m4 0h.1m4 0h.1m4 0h.1M9 15h6"/></svg>keyboard shortcuts</summary>
         <div class="panel">
