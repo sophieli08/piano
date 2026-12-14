@@ -5,10 +5,12 @@ import { Keyboard } from "./keyboard";
 import { type SavedSong, forgetSong, getSong, listSongs, saveSong } from "./library";
 import { noteName } from "./noteNames";
 import { parseMidi } from "./parse/midi";
-import { PDF_READER_VERSION, recognizePdf } from "./parse/pdf";
+import { PDF_READER_VERSION } from "./parse/pdf";
+import { renderEdition } from "./parse/edition";
+import { importPdf, isPdf } from "./parse/importPdf";
+import { compareMidi } from "./parse/references";
 import { Player } from "./player";
 import { MicPractice } from "./practice";
-import type { SheetCursor } from "./sheet";
 import type { Hand, Song } from "./types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,7 +66,11 @@ const keys = new ComputerKeys(userDown, userUp, () => fitKeyboard());
 
 // ---- song playback ----
 let song: Song | undefined;
-let sheetCursor: SheetCursor | undefined;
+interface ScoreCursor {
+  goTo(index: number): void;
+  dispose?(): void;
+}
+let sheetCursor: ScoreCursor | undefined;
 
 const player = new Player(sampler, {
   press(midi, hand) {
@@ -146,12 +152,59 @@ let currentLoad: AbortController | undefined;
 function beginLoad() {
   currentLoad?.abort();
   currentLoad = new AbortController();
-  pdfProgress.hidden = true;
+  pdfProgress.hidden = addMidi.hidden = useMidi.hidden = true;
+  useMidi.onclick = null;
+  referenceInput.onchange = null;
   return currentLoad;
 }
 const pdfProgress = $("pdf-progress");
 const pdfMessage = $("pdf-message");
 const cancelPdf = $("cancel-pdf");
+const addMidi = $("add-midi");
+const useMidi = $("use-midi");
+const referenceInput = $<HTMLInputElement>("reference");
+function offerMidi(file: File) {
+  useMidi.hidden = false;
+  useMidi.onclick = () => void loadFile(file);
+}
+addMidi.onclick = () => referenceInput.click();
+
+function enableComparison(score: Song, record: SavedSong | undefined, signal: AbortSignal) {
+  addMidi.hidden = false;
+  addMidi.textContent = record?.reference ? "change MIDI" : "add MIDI";
+  referenceInput.onchange = async () => {
+    const chosen = referenceInput.files?.[0];
+    referenceInput.value = "";
+    if (!chosen || signal.aborted) return;
+    useMidi.hidden = true;
+    try {
+      const result = await compareMidi(score, [], chosen, signal);
+      if (!result || signal.aborted) return;
+      pdfMessage.textContent = chosen.name + " · " + result.message;
+      addMidi.textContent = "change MIDI";
+      if (!result.agrees) offerMidi(chosen);
+      if (record && savedName) {
+        const bytes = await chosen.arrayBuffer();
+        if (signal.aborted || !savedName) return;
+        record.reference = { name: chosen.name, file: bytes };
+        await saveSong(record).catch(() => {
+          if (!signal.aborted) pdfMessage.textContent += " · couldn’t save pairing";
+        });
+      }
+    } catch {
+      if (!signal.aborted) pdfMessage.textContent = "couldn’t read that MIDI · try another file";
+    }
+  };
+}
+
+function seekPrinted(beats: number[]) {
+  const position = player.position;
+  const beat = beats.filter(b => b <= position + 1e-6).at(-1) ?? beats[0];
+  practice.stop();
+  if (loopFrom !== undefined && loopTo !== undefined && (beat < loopFrom || beat >= loopTo)) clearLoop();
+  player.seek(beat);
+}
+
 cancelPdf.addEventListener("click", () => {
   currentLoad?.abort();
   pdfProgress.hidden = true;
@@ -159,38 +212,32 @@ cancelPdf.addEventListener("click", () => {
 });
 
 /** Load a file. Uploads (`save`) are also remembered under "your songs". */
-async function loadFile(file: File, options: { save?: boolean; saved?: SavedSong; request?: AbortController } = {}) {
+async function loadFile(file: File, options: { reference?: File; save?: boolean; saved?: SavedSong; request?: AbortController } = {}) {
   const { save, saved, request = beginLoad() } = options;
   const libraryName = saved?.name ?? file.name;
-  let pdfReader = saved?.pdfVersion === PDF_READER_VERSION ? saved.pdfReader : undefined;
+  const pdfUpload = isPdf(file) || !!saved?.pdfHash || /\.pdf$/i.test(libraryName);
   practice.stop();
-  const isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
-  pdfProgress.hidden = !isPdf;
+  pdfProgress.hidden = !pdfUpload;
+  if (pdfUpload && options.reference) offerMidi(options.reference);
   cancelPdf.hidden = false;
   ui.status.textContent = `reading ${file.name}…`;
   let scoreContainer: HTMLDivElement | undefined;
+  let nextCursor: ScoreCursor | undefined;
   try {
     player.stop();
-    let playable = file;
-    let pdfHash: string | undefined;
-    if (isPdf) {
-      pdfMessage.textContent = "checking saved scores…";
-      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-      pdfHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-      const cached = await getSong(libraryName).catch(() => undefined);
-      request.signal.throwIfAborted();
-      if (cached?.pdfHash === pdfHash && cached.pdfVersion === PDF_READER_VERSION && cached.playbackName && cached.pdfReader) {
-        pdfReader = cached.pdfReader;
-        playable = new File([cached.file], cached.playbackName);
-      } else {
-        const result = await recognizePdf(file, request.signal, (message) => { pdfMessage.textContent = message; });
-        playable = result.playable;
-        pdfReader = result.optical ? "optical" : "engraved";
-      }
-    }
+    const pdf = pdfUpload ? await importPdf(file, saved, options.reference, request.signal,
+      message => { pdfMessage.textContent = message; }) : undefined;
+    request.signal.throwIfAborted();
+    const playable = pdf?.playable ?? file;
     let nextSong: Song;
-    let nextCursor: SheetCursor | undefined;
-    if (/\.midi?$/i.test(playable.name)) {
+    if (pdf?.edition) {
+      ui.sheet.hidden = false;
+      scoreContainer = document.createElement("div");
+      ui.sheet.append(scoreContainer);
+      const result = renderEdition(pdf.edition.pages, pdf.edition.midi, scoreContainer, ui.sheet, seekPrinted);
+      nextSong = result.song;
+      nextCursor = result.cursor;
+    } else if (/\.midi?$/i.test(playable.name)) {
       nextSong = await parseMidi(playable);
     } else {
       // OSMD is ~1.3 MB, so it's only fetched once someone opens sheet music.
@@ -201,27 +248,50 @@ async function loadFile(file: File, options: { save?: boolean; saved?: SavedSong
       ui.sheet.append(scoreContainer);
       const result = await parseMusicXml(playable, scoreContainer);
       nextSong = result.song;
-      nextCursor = new SheetCursor(ui.sheet, result.osmd, result.noteBeats, (beats) => {
-        // On a repeated passage, return to the most recent pass.
-        const position = player.position;
-        const beat = beats.filter(b => b <= position + 1e-6).at(-1) ?? beats[0];
-        practice.stop();
-        if (loopFrom !== undefined && loopTo !== undefined && (beat < loopFrom || beat >= loopTo)) clearLoop();
-        player.seek(beat);
-      });
+      nextCursor = new SheetCursor(ui.sheet, result.osmd, result.noteBeats, seekPrinted);
     }
     request.signal.throwIfAborted();
     if (!nextSong.notes.length) throw new Error("no notes found");
     let name = saved?.name;
-    if (isPdf || /\.pdf$/i.test(libraryName)) nextSong.title = libraryName.replace(/\.pdf$/i, "");
+    let reference = pdf?.reference;
+    let checkMessage = "";
+    let alternative: File | undefined;
+    if (pdf?.edition) {
+      checkMessage = "original PDF · matching MIDI from mfiles";
+    } else if (pdf) {
+      nextSong.title = libraryName.replace(/\.pdf$/i, "");
+      pdfMessage.textContent = "comparing notes with MIDI…";
+      try {
+        const result = await compareMidi(nextSong, pdf.library, reference, request.signal);
+        if (result) {
+          checkMessage = result.file.name + " · " + result.message;
+          if (result.agrees) reference = result.file;
+          else alternative = result.file;
+        } else {
+          checkMessage = "no matching MIDI found · playback unverified";
+        }
+      } catch {
+        reference = undefined;
+        checkMessage = "couldn’t read that MIDI · playback unverified";
+      }
+      if (pdf.reader === "optical") checkMessage = "read from images · " + checkMessage;
+      if (saved && saved.pdfVersion !== PDF_READER_VERSION)
+        checkMessage += " · upload the original PDF to update this score";
+    }
+    request.signal.throwIfAborted();
+    let record = saved;
     if (save) {
       const bytes = await playable.arrayBuffer();
       request.signal.throwIfAborted();
       try {
-        await saveSong({
+        record = {
           name: libraryName, title: nextSong.title, file: bytes, playbackName: playable.name,
-          pdfHash, pdfReader, pdfVersion: isPdf ? PDF_READER_VERSION : undefined, added: Date.now(),
-        });
+          pdfHash: pdf?.hash, pdfReader: pdf?.reader, pdfVersion: pdf ? PDF_READER_VERSION : undefined,
+          reference: reference && { name: reference.name, file: await reference.arrayBuffer() },
+          added: Date.now(),
+        };
+        request.signal.throwIfAborted();
+        await saveSong(record);
         name = libraryName;
         await refreshMine();
       } catch {
@@ -231,14 +301,14 @@ async function loadFile(file: File, options: { save?: boolean; saved?: SavedSong
     }
     request.signal.throwIfAborted();
     practice.stop();
+    sheetCursor?.dispose?.();
     ui.sheet.replaceChildren(...(scoreContainer ? [scoreContainer] : []));
     ui.sheet.hidden = !scoreContainer;
     scoreContainer = undefined;
     sheetCursor = nextCursor;
     song = nextSong;
     ui.swing.checked = !!song.swing;
-    player.setSwing(ui.swing.checked);
-    player.load(song);
+    player.load(song, ui.swing.checked);
     savedName = name;
     ui.forget.hidden = !savedName;
     clearLoop();
@@ -250,32 +320,44 @@ async function loadFile(file: File, options: { save?: boolean; saved?: SavedSong
     ui.sheet.scrollTo(0, 0);
     ui.status.textContent = `${song.notes.length} notes · ${song.bpm} bpm`;
     if (save && !name) ui.status.textContent += " · couldn’t save in this browser";
-    if (/\.pdf$/i.test(libraryName) && pdfReader !== "engraved") {
-      pdfMessage.textContent = pdfReader === "optical"
-        ? "read from images - check the notes against the PDF before practicing."
-        : "saved with the old reader - upload the original PDF again to update this score.";
+    if (pdf) {
+      pdfMessage.textContent = checkMessage;
       pdfProgress.hidden = false;
-      cancelPdf.hidden = true;
+      cancelPdf.hidden = useMidi.hidden = true;
+      if (alternative) offerMidi(alternative);
+      if (pdf.edition) nextCursor?.goTo(0);
+      else enableComparison(nextSong, record, request.signal);
     }
   } catch (err) {
     if (request.signal.aborted) return;
     console.error(err);
     const reason = err instanceof Error ? err.message : String(err);
     ui.status.textContent = `couldn't read ${file.name} (${reason})`;
-    if (isPdf) {
+    if (pdfUpload) {
       pdfMessage.textContent = ui.status.textContent;
       cancelPdf.hidden = true;
     }
   } finally {
+    if (scoreContainer) nextCursor?.dispose?.();
     scoreContainer?.remove();
     if (ui.sheet.childElementCount === 0) ui.sheet.hidden = true;
     if (currentLoad === request && !cancelPdf.hidden) pdfProgress.hidden = true;
   }
 }
 
+function upload(files: FileList | null | undefined) {
+  if (!files?.length) return;
+  const items = Array.from(files);
+  const pdf = items.find(isPdf);
+  const reference = items.find(f => /\.midi?$/i.test(f.name));
+  if (items.length === 1) void loadFile(items[0], { save: true });
+  else if (items.length === 2 && pdf && reference && pdf !== reference)
+    void loadFile(pdf, { save: true, reference });
+  else ui.status.textContent = "choose one score, or a PDF together with its MIDI";
+}
+
 ui.file.addEventListener("change", () => {
-  const f = ui.file.files?.[0];
-  if (f) loadFile(f, { save: true });
+  upload(ui.file.files);
   ui.file.value = "";
 });
 
@@ -370,8 +452,7 @@ ui.swing.addEventListener("change", () => {
 window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => {
   e.preventDefault();
-  const f = e.dataTransfer?.files[0];
-  if (f) loadFile(f, { save: true });
+  upload(e.dataTransfer?.files);
 });
 
 // ---- transport controls ----

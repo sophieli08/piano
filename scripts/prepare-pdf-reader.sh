@@ -46,6 +46,7 @@ export default {
 CONFIG
 VITE_MODEL_BASE_URL=/piano/pdf-reader/models/ ./node_modules/.bin/vite build --config worker.config.mjs
 cp -R dist/. "$output"
+cp -R node_modules/pdfjs-dist/standard_fonts "$output/"
 tar -czf "$output/reader-source.tar.gz" -C "$cache" --exclude=node_modules --exclude=dist "pdf2music-$revision"
 download https://www.gnu.org/licenses/agpl-3.0.txt "$output/COPYING.txt" 0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0
 

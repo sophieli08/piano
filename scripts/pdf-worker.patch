@@ -33,7 +33,19 @@
      // Constructed by pdf.js with `new`; see the factory above.
      CanvasFactory: OffscreenCanvasFactory as never,
    }).promise;
-@@ -125,40 +130,60 @@
+@@ -93,7 +98,11 @@
+
+     pages.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+     maxWidth = Math.max(maxWidth, canvas.width);
++    page.cleanup();
++    canvas.width = canvas.height = 0;
+   }
++  await pdf.destroy();
++  if (pages.length === 1) return pages[0];
+   if (pages.length === 0) throw new Error("The PDF has no pages");
+
+   // Stack the pages vertically into a single image, as the CLI does.
+@@ -125,43 +134,91 @@
  async function loadModels(onProgress: (msg: string, pct?: number) => void) {
    const urls = getModelUrls();
 
@@ -87,13 +99,40 @@
 +let grandStaff = false;
 +
  async function handle(type: string, data: any) {
-+  if (type === "read_engraved") {
++  if (type === "read_engraved" || type === "edition") {
++    grandStaff = false;
 +    const pdf = await pdfjs.getDocument({
 +      data: data.pdfData,
++      standardFontDataUrl: new URL("./standard_fonts/", self.location.href).href,
++      disableFontFace: true,
 +      CanvasFactory: OffscreenCanvasFactory as never,
 +    }).promise;
 +    let musicxml = null;
 +    try {
++      if (type === "edition") {
++        // Keep the original engraving when the publisher supplies playback.
++        const pages = [];
++        for (let i = 1; i <= pdf.numPages; i++) {
++          const page = await pdf.getPage(i);
++          const viewport = page.getViewport({ scale: 3 });
++          const canvas = new OffscreenCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
++          await page.render({ canvasContext: canvas.getContext("2d"), viewport } as any).promise;
++          const { items } = await page.getTextContent({ disableNormalization: true });
++          const heads = items.flatMap(item => {
++            if (!("str" in item)) return [];
++            const chars = [...item.str];
++            return chars.flatMap((c, index) => "œ˙w".includes(c)
++              ? [[item.transform[4] + item.width * index / chars.length + 3, item.transform[5]]] : []);
++          });
++          pages.push({ image: await canvas.convertToBlob(), heads });
++          page.cleanup();
++        }
++        post({ type: "edition", pages });
++        return;
++      }
++      const attachments = await pdf.getAttachments();
++      const midi = Object.values(attachments ?? {}).find(f => /\.midi?$/i.test(f.filename));
++      if (midi) post({ type: "attachment", name: midi.filename, bytes: midi.content });
 +      const names = Object.fromEntries(Object.entries(pdfjs.OPS).map(([key, id]) => [id, key]));
 +      const pages = [];
 +      for (let i = 1; i <= pdf.numPages; i++) {
@@ -110,6 +149,7 @@
 +      }
 +      if (pages.length === pdf.numPages) musicxml = readEngraved(pages);
 +    } catch (error) {
++      if (type === "edition") throw error;
 +      console.debug("Falling back to optical music recognition", error);
 +    } finally {
 +      await pdf.destroy();
@@ -120,8 +160,12 @@
 +
    if (type === "init") {
      await loadOpenCV();
-     pipeline = new Pipeline();
-@@ -180,19 +205,20 @@
+-    pipeline = new Pipeline();
++    pipeline ??= new Pipeline();
+     post({ type: "cv_ready" });
+     return;
+   }
+@@ -180,19 +237,20 @@
      const onProgress = (message: string) => post({ type: "progress", message });
 
      const image = await renderPdf(data.pdfData, onProgress);
@@ -173,7 +217,16 @@
    ): Promise<string> {
      if (!this.segnetSession || !this.staff2score) {
        throw new Error("Models not loaded");
-@@ -97,7 +100,7 @@
+@@ -83,7 +86,7 @@
+     // Convert to cv.Mat (BGR)
+     const src = cv.matFromImageData(
+       new ImageData(
+-        new Uint8ClampedArray(imageData),
++        new Uint8ClampedArray(imageData.buffer),
+         width,
+         height
+       )
+@@ -97,14 +100,14 @@
 
      // Resize
      callbacks.onProgress("Resizing image...");
@@ -182,7 +235,25 @@
 
      // Preprocess (CLAHE)
      callbacks.onProgress("Applying CLAHE...");
-@@ -256,6 +259,7 @@
+     const preprocessed = apply_clahe(image);
+
+     // Segnet inference
+-    callbacks.onProgress("Running segnet inference...");
++    callbacks.onProgress("finding the notes…");
+     const segnet = new Segnet(this.segnetSession!, false);
+
+     // segnet runs on the CLAHE-preprocessed grayscale image; it expands it to
+@@ -113,7 +116,8 @@
+     const imgWidth = preprocessed.cols;
+     const grayData = new Uint8Array(preprocessed.data);
+
+-    const segnetResult = await segnetInference(segnet, grayData, imgHeight, imgWidth, 320, 8);
++    const segnetResult = await segnetInference(segnet, grayData, imgHeight, imgWidth, 320, 8,
++      fraction => callbacks.onProgress(`finding the notes… ${Math.round(fraction * 100)}%`));
+
+     // Create predictions
+     const { height: segH, width: segW } = segnetResult;
+@@ -256,6 +260,7 @@
        }
      }
 
@@ -237,3 +308,144 @@
      } else if (rhythm.startsWith("keySignature")) {
        attributes = build_or_get_attributes(current_measure, last_attributes);
        build_key(symbol, attributes);
+--- a/webapp/src/homr/opencv.ts
++++ b/webapp/src/homr/opencv.ts
+@@ -6,14 +6,14 @@
+ //
+ // @techstark/opencv-js ships the emscripten build with the wasm inlined, so it
+ // works inside a module worker and needs no network access at runtime.
+-import cvModule from "@techstark/opencv-js";
+
++
+ let ready: Promise<any> | null = null;
+
+ export function loadOpenCV(): Promise<any> {
+   if (ready) return ready;
+   ready = (async () => {
+-    const mod: any = await (cvModule as any);
++    const mod: any = await (await import("@techstark/opencv-js")).default;
+     // Older builds resolve immediately but finish initialising asynchronously.
+     if (typeof mod.Mat !== "function") {
+       await new Promise<void>((resolve) => {
+--- a/webapp/src/homr/segnet.ts
++++ b/webapp/src/homr/segnet.ts
+@@ -14,34 +14,6 @@
+
+ const WIN_SIZE = 320;
+
+-function extractPatch(
+-  image: Float32Array,
+-  y: number,
+-  x: number,
+-  winSize: number,
+-  c: number,
+-  h: number,
+-  w: number
+-): Float32Array {
+-  const patch = new Float32Array(c * winSize * winSize).fill(255);
+-  const y0 = Math.max(y, 0);
+-  const x0 = Math.max(x, 0);
+-  const y1 = Math.min(y + winSize, h);
+-  const x1 = Math.min(x + winSize, w);
+-  const ph = y1 - y0;
+-  const pw = x1 - x0;
+-
+-  for (let ch = 0; ch < c; ch++) {
+-    for (let py = 0; py < ph; py++) {
+-      for (let px = 0; px < pw; px++) {
+-        patch[ch * winSize * winSize + py * winSize + px] =
+-          image[ch * h * w + (y0 + py) * w + (x0 + px)];
+-      }
+-    }
+-  }
+-  return patch;
+-}
+-
+ function mergePatches(
+   patches: Int32Array[],
+   imageShape: [number, number],
+@@ -133,59 +105,39 @@
+   height: number,
+   width: number,
+   stepSize: number = 320,
+-  batchSize: number = 8
++  batchSize: number = 8,
++  report?: (fraction: number) => void
+ ): Promise<ExtractResult> {
+   const winSize = WIN_SIZE;
+
+-  const c = 3;
+-  const image = new Float32Array(c * height * width);
+-  for (let ch = 0; ch < c; ch++) {
+-    for (let i = 0; i < height * width; i++) {
+-      image[ch * height * width + i] = grayImage[i];
+-    }
+-  }
+-
++  // Expand grayscale directly into one reusable batch. A full RGB float
++  // copy otherwise consumes hundreds of MB on multi-page piano scores.
++  const area = winSize * winSize;
++  const batch = new Float32Array(batchSize * 3 * area);
+   const data: Int32Array[] = [];
+-  let batch: Float32Array[] = [];
+-
+-  const yLoops: number[] = [];
+-  const xLoops: number[] = [];
+-  for (let yLoop = 0; yLoop < Math.max(height, winSize); yLoop += stepSize) {
+-    yLoops.push(yLoop);
+-  }
+-  for (let xLoop = 0; xLoop < Math.max(width, winSize); xLoop += stepSize) {
+-    xLoops.push(xLoop);
+-  }
+-
+-  for (const yLoop of yLoops) {
+-    const y = Math.min(yLoop, height - winSize);
+-    for (const xLoop of xLoops) {
+-      const x = Math.min(xLoop, width - winSize);
+-      const hop = extractPatch(image, y, x, winSize, c, height, width);
+-      batch.push(hop);
+-
+-      if (batch.length === batchSize) {
+-        const stacked = new Float32Array(batchSize * 3 * winSize * winSize);
+-        for (let b = 0; b < batch.length; b++) {
+-          stacked.set(batch[b], b * 3 * winSize * winSize);
+-        }
+-        const batchOut = await model.run(stacked, batchSize);
+-        for (const out of batchOut) data.push(out);
+-        batch = [];
++  const total = Math.ceil(height / stepSize) * Math.ceil(width / stepSize);
++  let count = 0;
++  for (let row = 0; row < height; row += stepSize) {
++    const y = Math.max(0, Math.min(row, height - winSize));
++    for (let col = 0; col < width; col += stepSize) {
++      const x = Math.max(0, Math.min(col, width - winSize));
++      const offset = count * 3 * area;
++      if (width < winSize || height < winSize) batch.fill(255, offset, offset + area);
++      for (let i = 0; i < Math.min(height, winSize); i++) {
++        const from = (y + i) * width + x;
++        batch.set(grayImage.subarray(from, from + Math.min(width, winSize)), offset + i * winSize);
+       }
++      batch.copyWithin(offset + area, offset, offset + area);
++      batch.copyWithin(offset + 2 * area, offset, offset + area);
++      count++;
++      if (count === batchSize || data.length + count === total) {
++        data.push(...await model.run(batch.subarray(0, count * 3 * area), count));
++        report?.(data.length / total);
++        count = 0;
++      }
+     }
+   }
+
+-  if (batch.length > 0) {
+-    const bs = batch.length;
+-    const stacked = new Float32Array(bs * 3 * winSize * winSize);
+-    for (let b = 0; b < batch.length; b++) {
+-      stacked.set(batch[b], b * 3 * winSize * winSize);
+-    }
+-    const batchOut = await model.run(stacked, bs);
+-    for (const out of batchOut) data.push(out);
+-  }
+-
+   const merged = mergePatches(data, [height, width], winSize, stepSize);
+
+   const staff = new Uint8Array(height * width);

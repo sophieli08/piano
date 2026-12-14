@@ -53,7 +53,8 @@ export class Player {
     if (wasPlaying) this.play();
   }
 
-  load(song: Song) {
+  load(song: Song, swing = this.swing) {
+    this.swing = swing;
     this.stop();
     this.transport.cancel();
     this.song = song;

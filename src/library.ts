@@ -9,6 +9,7 @@ export interface SavedSong {
   file: ArrayBuffer | Blob; // Older saves use Blob. WebKit can fail to persist file-backed blobs.
   playbackName?: string; // for PDF uploads, file contains the recognized MusicXML
   pdfHash?: string;
+  reference?: { name: string; file: ArrayBuffer };
   pdfVersion?: number;
   pdfReader?: "engraved" | "optical";
   added: number;

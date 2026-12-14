@@ -295,3 +295,13 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
 @media (prefers-reduced-motion: no-preference) {
   .keyboard-scroll { scroll-behavior: smooth; }
 }
+
+.printed-page { position: relative; aspect-ratio: 595 / 791; min-width: 680px; }
+.printed-page img { display: block; width: 100%; }
+.printed-line { position: absolute; width: 100%; cursor: pointer; }
+.page-cursor {
+  position: absolute; height: 100%; width: 1.5%; transform: translateX(-50%);
+  background: #9aa6ff70; mix-blend-mode: multiply; pointer-events: none;
+}
+#pdf-progress { overflow-wrap: anywhere; }
+#pdf-progress .link { margin-inline-start: 6px; }

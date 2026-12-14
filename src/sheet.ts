@@ -27,6 +27,10 @@ export class SheetCursor {
     osmd.cursor.show();
   }
 
+  dispose() {
+    this.osmd.dispose();
+  }
+
   goTo(i: number) {
     const c = this.osmd.cursor;
     if (i < this.at) {
