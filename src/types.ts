@@ -17,4 +17,6 @@ export interface Song {
   length: number;
   /** For MusicXML: beat of each cursor step, so the sheet cursor can follow along. */
   cursorBeats?: number[];
+  /** The score is marked "swing". */
+  swing?: boolean;
 }

@@ -2,6 +2,7 @@ import "./style.css";
 import { noteOff, noteOn, sampler, samplesLoaded, unlockAudio } from "./audio";
 import { ComputerKeys } from "./computerKeys";
 import { Keyboard } from "./keyboard";
+import { forgetSong, getSong, listSongs, saveSong } from "./library";
 import { noteName } from "./noteNames";
 import { parseMidi } from "./parse/midi";
 import { Player } from "./player";
@@ -13,6 +14,9 @@ const ui = {
   file: $<HTMLInputElement>("file"),
   demo: $<HTMLSelectElement>("demo"),
   title: $("title"),
+  forget: $<HTMLButtonElement>("forget"),
+  mine: $("mine"),
+  swing: $<HTMLInputElement>("swing"),
   transport: $("transport"),
   play: $<HTMLButtonElement>("play"),
   restart: $<HTMLButtonElement>("restart"),
@@ -87,21 +91,20 @@ function showNow() {
   ui.now.innerHTML = [l && `<span class="left">${l}</span>`, r && `<span class="right">${r}</span>`].filter(Boolean).join("  ·  ");
 }
 
+// The keyboard is always the full 88 keys; this just moves the letter hints with the octave.
 function fitKeyboard() {
-  const base = keys.octaveBase;
-  let lo = base;
-  let hi = base + 16;
-  if (song?.notes.length) {
-    lo = Math.min(lo, ...song.notes.map((n) => n.midi));
-    hi = Math.max(hi, ...song.notes.map((n) => n.midi));
-  }
-  keyboard.setRange(Math.max(21, lo), Math.min(108, hi));
   keyboard.setHints(keys.hints());
-  ui.octave.textContent = noteName(base);
+  ui.octave.textContent = noteName(keys.octaveBase);
 }
 fitKeyboard();
+// On narrow screens the keyboard scrolls sideways; start centred on middle C.
+const scroller = ui.keyboard.parentElement!;
+scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2;
 
-async function loadFile(file: File) {
+let savedName: string | undefined; // set when the current song is one of "your songs"
+
+/** Load a file. Uploads (`save`) are also remembered under "your songs". */
+async function loadFile(file: File, save = false) {
   unlockAudio();
   ui.status.textContent = `reading ${file.name}…`;
   try {
@@ -120,7 +123,15 @@ async function loadFile(file: File) {
       sheetCursor = new SheetCursor(osmd);
     }
     if (!song.notes.length) throw new Error("no notes found");
+    ui.swing.checked = !!song.swing;
+    player.setSwing(ui.swing.checked);
     player.load(song);
+    if (save) {
+      await saveSong({ name: file.name, title: song.title, file, added: Date.now() });
+      await refreshMine();
+    }
+    savedName = save || (await getSong(file.name)) ? file.name : undefined;
+    ui.forget.hidden = !savedName;
     clearLoop();
     fitKeyboard();
     ui.title.textContent = song.title;
@@ -135,16 +146,47 @@ async function loadFile(file: File) {
 
 ui.file.addEventListener("change", () => {
   const f = ui.file.files?.[0];
-  if (f) loadFile(f);
+  if (f) loadFile(f, true);
   ui.file.value = "";
 });
 
 ui.demo.addEventListener("change", async () => {
-  const name = ui.demo.value;
-  if (!name) return;
-  const res = await fetch(`${import.meta.env.BASE_URL}songs/${name}`);
-  loadFile(new File([await res.blob()], name));
+  const [kind, name] = ui.demo.value.split(/:(.*)/s);
   ui.demo.value = "";
+  if (kind === "demo") {
+    const res = await fetch(`${import.meta.env.BASE_URL}songs/${name}`);
+    loadFile(new File([await res.blob()], name));
+  } else if (kind === "mine") {
+    const saved = await getSong(name);
+    if (saved) loadFile(new File([saved.file], saved.name));
+  }
+});
+
+async function refreshMine() {
+  const songs = await listSongs().catch(() => []);
+  ui.mine.replaceChildren(
+    ...songs.map((s) => {
+      const o = document.createElement("option");
+      o.value = `mine:${s.name}`;
+      o.textContent = s.title;
+      return o;
+    }),
+  );
+  ui.mine.hidden = songs.length === 0;
+}
+refreshMine();
+
+ui.forget.addEventListener("click", async () => {
+  if (!savedName) return;
+  await forgetSong(savedName);
+  savedName = undefined;
+  ui.forget.hidden = true;
+  refreshMine();
+});
+
+ui.swing.addEventListener("change", () => {
+  player.setSwing(ui.swing.checked);
+  ui.play.textContent = player.playing ? "❚❚" : "▶";
 });
 
 // drag a file anywhere onto the page
@@ -152,7 +194,7 @@ window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => {
   e.preventDefault();
   const f = e.dataTransfer?.files[0];
-  if (f) loadFile(f);
+  if (f) loadFile(f, true);
 });
 
 // ---- transport controls ----

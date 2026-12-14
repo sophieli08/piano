@@ -9,12 +9,12 @@
   <link rel="icon" type="image/png" sizes="32x32" href="https://www.sophieli.dev/assets/favicon-32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital@0;1&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond&display=swap">
 </head>
 <body>
   <header class="top">
     <a class="home" href="/">sophie li</a>
-    <h1><em>piano</em></h1>
+    <h1>piano</h1>
     <p class="sub">teaching myself, one key at a time ♪</p>
   </header>
 
@@ -22,18 +22,24 @@
     <section class="load" aria-label="choose music">
       <label class="btn file">
         <input id="file" type="file" accept=".mid,.midi,.musicxml,.xml,.mxl" hidden>
-        <em>upload sheet music</em>
+        upload sheet music
       </label>
       <span class="or">or try</span>
-      <select id="demo" aria-label="demo songs">
-        <option value="">a demo…</option>
-        <option value="ode-to-joy.musicxml">ode to joy (sheet music)</option>
-        <option value="ode-to-joy.mid">ode to joy (midi)</option>
+      <select id="demo" aria-label="songs">
+        <option value="">a song…</option>
+        <optgroup label="demos">
+          <option value="demo:ode-to-joy.musicxml">ode to joy (sheet music)</option>
+          <option value="demo:ode-to-joy.mid">ode to joy (midi)</option>
+        </optgroup>
+        <optgroup id="mine" label="your songs (saved in this browser)" hidden></optgroup>
       </select>
       <span class="formats">MusicXML (.musicxml, .xml, .mxl) or MIDI (.mid) · free scores on musescore.com &amp; imslp.org</span>
     </section>
 
-    <h2 id="title" class="title" hidden></h2>
+    <div class="title-row">
+      <h2 id="title" class="title" hidden></h2>
+      <button id="forget" class="link" type="button" hidden title="remove from your songs">forget</button>
+    </div>
 
     <section id="transport" class="transport" aria-label="playback" hidden>
       <button id="play" class="btn" type="button" aria-label="play">▶</button>
@@ -65,10 +71,11 @@
     <section class="piano-wrap">
       <div class="options">
         <label><input id="showNames" type="checkbox" checked> note names</label>
+        <label><input id="swing" type="checkbox"> swing</label>
         <label><input id="showHints" type="checkbox" checked> keyboard letters</label>
-        <span class="legend"><i class="dot right"></i>right hand <i class="dot left"></i>left hand <i class="dot you"></i>you</span>
+        <span class="legend"><span class="dot right"></span>right hand <span class="dot left"></span>left hand <span class="dot you"></span>you</span>
       </div>
-      <div id="keyboard" class="keyboard show-names show-hints"></div>
+      <div class="keyboard-scroll"><div id="keyboard" class="keyboard show-names show-hints"></div></div>
       <p class="help">play along with your keyboard: <kbd>A</kbd>–<kbd>;</kbd> white keys, <kbd>W</kbd><kbd>E</kbd> <kbd>T</kbd><kbd>Y</kbd><kbd>U</kbd> <kbd>O</kbd><kbd>P</kbd> black keys, <kbd>Z</kbd>/<kbd>X</kbd> octave down/up (<span id="octave">C4</span>) · <kbd>space</kbd> play/pause</p>
       <p id="status" class="status">loading piano sounds…</p>
     </section>

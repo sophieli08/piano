@@ -18,14 +18,12 @@ export class Keyboard {
     private onUserPress: (midi: number) => void,
     private onUserRelease: (midi: number) => void,
   ) {
-    this.setRange(48, 84);
+    this.setRange(21, 108); // A0 to C8, a full piano
     this.bindPointer();
   }
 
-  /** Redraw to cover [lo, hi], widened so it starts on C and ends on B/C. */
+  /** Draw keys lo..hi (midi numbers, both ends white keys). */
   setRange(lo: number, hi: number) {
-    lo = lo - (lo % 12);
-    hi = hi + ((12 - (hi % 12)) % 12);
     if (lo === this.lo && hi === this.hi) return;
     this.lo = lo;
     this.hi = hi;
@@ -51,7 +49,7 @@ export class Keyboard {
         el.style.left = `${whiteIndex * w - w * 0.3}%`;
         el.style.width = `${w * 0.6}%`;
       } else {
-        el.className = "key white";
+        el.className = m % 12 === 0 ? "key white c" : "key white";
         el.style.left = `${whiteIndex * w}%`;
         el.style.width = `${w}%`;
         whiteIndex++;

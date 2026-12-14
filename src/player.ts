@@ -19,6 +19,7 @@ export class Player {
   private speed = 1;
   private held = new Map<string, number>(); // "hand:midi" -> overlapping count
   readonly sound: Record<Hand, boolean> = { right: true, left: true };
+  private swing = false;
 
   constructor(
     private sampler: Tone.Sampler,
@@ -30,6 +31,28 @@ export class Player {
 
   private ticks = (beat: number) => `${Math.round(beat * this.transport.PPQ)}i`;
 
+  /**
+   * Swing: within each beat, the off-beat eighth lands 2/3 of the way through instead
+   * of halfway. Stretching the first half and squashing the second keeps every note in order.
+   */
+  private time = (beat: number) => {
+    if (!this.swing) return beat;
+    const whole = Math.floor(beat);
+    const f = beat - whole;
+    return whole + (f <= 0.5 ? f * (4 / 3) : 2 / 3 + (f - 0.5) * (2 / 3));
+  };
+
+  setSwing(on: boolean) {
+    if (on === this.swing) return;
+    const pos = this.position;
+    const wasPlaying = this.playing;
+    this.swing = on;
+    if (!this.song) return;
+    this.load(this.song);
+    this.seek(pos);
+    if (wasPlaying) this.play();
+  }
+
   load(song: Song) {
     this.stop();
     this.transport.cancel();
@@ -38,24 +61,26 @@ export class Player {
     this.setSpeed(this.speed);
 
     for (const n of song.notes) {
+      const start = this.time(n.start);
+      const end = this.time(n.start + n.duration);
       this.transport.schedule((time) => {
         if (this.sound[n.hand] && this.sampler.loaded) {
-          const secs = (n.duration * 60) / this.transport.bpm.value;
+          const secs = ((end - start) * 60) / this.transport.bpm.value;
           this.sampler.triggerAttackRelease(noteName(n.midi), secs, time, n.velocity);
         }
         Tone.getDraw().schedule(() => this.down(n.midi, n.hand), time);
-      }, this.ticks(n.start));
+      }, this.ticks(start));
       this.transport.schedule((time) => {
         Tone.getDraw().schedule(() => this.up(n.midi, n.hand), time);
-      }, this.ticks(n.start + n.duration * 0.95)); // tiny gap so repeated notes visibly re-press
+      }, this.ticks(start + (end - start) * 0.95)); // tiny gap so repeated notes visibly re-press
     }
     song.cursorBeats?.forEach((beat, i) => {
       if (i === 0) return;
-      this.transport.schedule((time) => Tone.getDraw().schedule(() => this.hooks.cursor(i), time), this.ticks(beat));
+      this.transport.schedule((time) => Tone.getDraw().schedule(() => this.hooks.cursor(i), time), this.ticks(this.time(beat)));
     });
     this.transport.schedule((time) => {
       Tone.getDraw().schedule(() => this.stop(), time);
-    }, this.ticks(song.length + 0.5));
+    }, this.ticks(this.time(song.length) + 0.5));
   }
 
   get playing() {
@@ -64,7 +89,14 @@ export class Player {
 
   /** Current position in beats. */
   get position() {
-    return this.transport.ticks / this.transport.PPQ;
+    return this.untime(this.transport.ticks / this.transport.PPQ);
+  }
+
+  private untime(t: number) {
+    if (!this.swing) return t;
+    const whole = Math.floor(t);
+    const f = t - whole;
+    return whole + (f <= 2 / 3 ? f * 0.75 : 0.5 + (f - 2 / 3) * 1.5);
   }
 
   get length() {
@@ -94,7 +126,7 @@ export class Player {
     const wasPlaying = this.playing;
     if (wasPlaying) this.transport.pause();
     this.silence();
-    this.transport.ticks = Math.round(beat * this.transport.PPQ);
+    this.transport.ticks = Math.round(this.time(beat) * this.transport.PPQ);
     this.hooks.cursor(this.cursorIndexAt(beat));
     if (wasPlaying) this.transport.start();
   }
@@ -110,7 +142,7 @@ export class Player {
       this.transport.loop = false;
       return;
     }
-    this.transport.setLoopPoints(this.ticks(from), this.ticks(to));
+    this.transport.setLoopPoints(this.ticks(this.time(from)), this.ticks(this.time(to)));
     this.transport.loop = true;
   }
 

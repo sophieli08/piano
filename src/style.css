@@ -1,4 +1,4 @@
-/* Matches sophieli.dev: EB Garamond, white page, italics (never bold) for emphasis */
+/* Matches sophieli.dev: EB Garamond on a white page. Upright text only, no italics or bold */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 :root {
   --serif: "EB Garamond", Garamond, "Times New Roman", serif;
@@ -19,13 +19,12 @@ body {
   min-height: 100vh;
 }
 a { color: inherit; }
-em { font-style: italic; }
 
 .top { text-align: center; padding: 40px 20px 16px; position: relative; }
-.top .home { position: absolute; left: 24px; top: 24px; text-decoration: none; color: var(--muted); font-style: italic; }
+.top .home { position: absolute; left: 24px; top: 24px; text-decoration: none; color: var(--muted); }
 .top .home:hover { color: var(--ink); }
 .top h1 { font-weight: 400; font-size: 52px; line-height: 1; }
-.sub { color: var(--muted); font-style: italic; margin-top: 6px; }
+.sub { color: var(--muted); margin-top: 6px; }
 
 main { max-width: 1100px; margin: 0 auto; padding: 0 20px 60px; display: flex; flex-direction: column; gap: 18px; }
 
@@ -49,7 +48,8 @@ input[type=range] { accent-color: var(--ink); }
 .or { color: var(--muted); }
 .formats { width: 100%; text-align: center; color: var(--muted); font-size: 14px; }
 
-.title { text-align: center; font-weight: 400; font-style: italic; font-size: 26px; }
+.title-row { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
+.title { text-align: center; font-weight: 400; font-size: 26px; }
 
 .transport {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px;
@@ -59,7 +59,7 @@ input[type=range] { accent-color: var(--ink); }
 #play { width: 44px; }
 #seek { flex: 1 1 220px; min-width: 160px; }
 .time { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 80px; }
-.speed { display: flex; align-items: center; gap: 6px; font-style: italic; }
+.speed { display: flex; align-items: center; gap: 6px; }
 .speed input { width: 110px; }
 #speedLabel { width: 3.2em; font-variant-numeric: tabular-nums; }
 .group { display: flex; gap: 4px; }
@@ -67,11 +67,15 @@ input[type=range] { accent-color: var(--ink); }
 .sheet { max-height: 34vh; overflow: auto; border: 1px solid var(--line); border-radius: 18px; padding: 6px; scroll-behavior: smooth; }
 .sheet[hidden] { display: none; }
 
-.now { text-align: center; min-height: 30px; font-size: 22px; font-style: italic; letter-spacing: .02em; white-space: pre; }
+.now { text-align: center; min-height: 30px; font-size: 22px; letter-spacing: .02em; white-space: pre; }
 .now .right { color: var(--right); }
 .now .left { color: var(--left); }
 
-/* piano */
+/* piano: the full 88 keys, wider than the rest of the page */
+.link { background: none; border: none; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { color: var(--ink); }
+.piano-wrap { width: min(1500px, calc(100vw - 24px)); align-self: center; }
+.keyboard-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
 .options { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; color: var(--muted); font-size: 15px; margin-bottom: 8px; }
 .options label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .legend { margin-left: auto; display: flex; gap: 6px; align-items: center; }
@@ -79,11 +83,11 @@ input[type=range] { accent-color: var(--ink); }
 .dot.right { background: var(--right); } .dot.left { background: var(--left); } .dot.you { background: var(--you); }
 
 .keyboard {
-  position: relative; height: 210px; user-select: none; touch-action: none;
+  position: relative; height: 200px; min-width: 1000px; user-select: none; touch-action: none;
   border-top: 6px solid var(--ink); border-radius: 4px 4px 8px 8px;
 }
 .key { position: absolute; top: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: pointer; transition: transform .05s, background .06s; }
-.key.white { height: 100%; background: #fff; border: 1px solid #cfcfcf; border-top: none; border-radius: 0 0 6px 6px; z-index: 1; padding-bottom: 8px; box-shadow: inset 0 -6px 0 #f1f1f1; }
+.key.white { height: 100%; background: #fff; border: 1px solid #cfcfcf; border-top: none; border-radius: 0 0 4px 4px; z-index: 1; padding-bottom: 6px; box-shadow: inset 0 -6px 0 #f1f1f1; }
 .key.black { height: 62%; background: linear-gradient(#2a2a2a, #111); border-radius: 0 0 4px 4px; z-index: 2; padding-bottom: 6px; box-shadow: 0 3px 0 #000; color: #ddd; }
 
 /* pressed: the key sinks a little and takes its hand's colour */
@@ -95,24 +99,25 @@ input[type=range] { accent-color: var(--ink); }
 .key.right { background: var(--right) !important; }
 .key.right.left { background: linear-gradient(90deg, var(--left) 50%, var(--right) 50%) !important; }
 
-.key .name, .key .hint { font-size: 12px; line-height: 1.1; pointer-events: none; opacity: 0; }
+.key .name, .key .hint { font-size: 10px; line-height: 1.1; pointer-events: none; opacity: 0; }
 .key.white .name, .key.white .hint { color: #777; }
-.key .hint { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.key .hint { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; }
+.key.white.c .name { opacity: .9; color: var(--ink); }
 .show-hints .key .hint { opacity: .8; }
 .show-names .key.white .name { opacity: .7; }
-.show-names .key.black .name { font-size: 9px; }
+.show-names .key.black .name { font-size: 8px; }
 .show-names .key.black.down .name { opacity: 1; }   /* black-key names only while pressed, they're cramped */
-.key.down .name { opacity: 1 !important; color: #fff !important; font-style: italic; }
+.key.down .name { opacity: 1 !important; color: #fff !important; }
 
 .help { margin-top: 12px; text-align: center; color: var(--muted); font-size: 15px; }
 kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin: 0 1px; color: var(--ink); }
-.status { text-align: center; color: var(--muted); font-style: italic; font-size: 15px; min-height: 1.4em; margin-top: 4px; }
+.status { text-align: center; color: var(--muted); font-size: 15px; min-height: 1.4em; margin-top: 4px; }
 
 @media (max-width: 700px) {
   :root { --text: 15px; }
   .top h1 { font-size: 40px; }
   .top .home { position: static; display: block; margin-bottom: 10px; }
-  .keyboard { height: 160px; overflow-x: auto; }
+  .keyboard { height: 170px; min-width: 1300px; }
   .legend { margin-left: 0; }
-  .help kbd { display: none; }
+  .help { display: none; } /* computer-keyboard shortcuts mean nothing on a phone */
 }

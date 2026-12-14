@@ -18,10 +18,12 @@ export async function parseMusicXml(file: File, container: HTMLElement) {
     drawCredits: false,
     drawPartNames: false,
     followCursor: true,
+    autoBeam: true, // beam eighths together when a file leaves beams out
   });
   // OSMD reads .mxl (zipped) from a Blob and plain XML from a string.
   const isZip = /\.mxl$/i.test(file.name);
-  await osmd.load(isZip ? file : await file.text(), file.name);
+  const text = isZip ? "" : await file.text();
+  await osmd.load(isZip ? file : text, file.name);
   osmd.render();
 
   const sheet = osmd.Sheet;
@@ -49,6 +51,7 @@ export async function parseMusicXml(file: File, container: HTMLElement) {
     notes,
     length: Math.max(cursorBeats.at(-1) ?? 0, ...notes.map((n) => n.start + n.duration)),
     cursorBeats,
+    swing: /<swing>|<words[^>]*>\s*swing/i.test(text),
   };
   return { song, osmd };
 }
