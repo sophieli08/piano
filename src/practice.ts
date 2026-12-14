@@ -57,7 +57,6 @@ export class MicPractice {
   stop(message = "") {
     this.session?.abort();
     this.session = undefined;
-    this.button.textContent = "practice with mic";
     this.button.setAttribute("aria-pressed", "false");
     this.feedback.textContent = message;
     this.feedback.hidden = !message;
@@ -69,7 +68,6 @@ export class MicPractice {
     if (!steps.length) return this.stop("no notes ahead for the selected hands");
     const session = new AbortController();
     this.session = session;
-    this.button.textContent = "stop listening";
     this.button.setAttribute("aria-pressed", "true");
     this.feedback.hidden = false;
     this.feedback.textContent = "waiting for microphone access…";

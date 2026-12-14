@@ -6,7 +6,7 @@ const STORE = "songs";
 export interface SavedSong {
   name: string; // file name, also the key
   title: string;
-  file: Blob;
+  file: ArrayBuffer | Blob; // Older saves use Blob. WebKit can fail to persist file-backed blobs.
   playbackName?: string; // for PDF uploads, file contains the recognized MusicXML
   pdfHash?: string;
   pdfVersion?: number;
@@ -26,9 +26,11 @@ function open(): Promise<IDBDatabase> {
 async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const req = fn(db.transaction(STORE, mode).objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    const transaction = db.transaction(STORE, mode);
+    const req = fn(transaction.objectStore(STORE));
+    transaction.oncomplete = () => resolve(req.result);
+    transaction.onabort = () => reject(transaction.error);
+    db.close();
   });
 }
 

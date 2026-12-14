@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="https://www.sophieli.dev/assets/favicon-32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital@0;1&display=swap">
 </head>
 <body>
   <header class="top">
@@ -17,25 +17,25 @@
       <img src="https://www.sophieli.dev/assets/name.png" alt="" width="746" height="240">
     </a>
     <h1>piano ♪</h1>
-  </header>
-
-  <main>
-    <section class="load" aria-label="choose music">
-      <label class="btn file">
-        <input id="file" type="file" accept=".pdf,application/pdf,.mid,.midi,.musicxml,.xml,.mxl" hidden>
-        upload sheet music
+    <div class="load">
+      <label class="btn file" title="Upload sheet music (PDF, MusicXML or MIDI)">
+        <input id="file" type="file" accept=".pdf,application/pdf,.mid,.midi,.musicxml,.xml,.mxl" aria-label="Upload sheet music">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+        <span>upload<span class="long"> sheet music</span></span>
       </label>
-      <span class="or">or try</span>
       <details id="songs" class="song-picker">
-        <summary class="btn" aria-label="Choose a song">a song…</summary>
-        <div class="song-panel">
+        <summary class="btn" aria-label="Choose a song">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12M3 10h9M3 15h5m9 2V7l4 1.5"/><ellipse cx="14" cy="17.5" rx="3" ry="2.5"/></svg>
+          songs
+        </summary>
+        <div class="panel song-panel">
           <div role="group" aria-labelledby="demos-label">
-            <p id="demos-label">demos</p>
-            <button type="button" data-demo="city-of-stars.musicxml">city of stars (sheet music)</button>
-            <button type="button" data-demo="waltz-in-a-minor.musicxml">waltz in a minor (sheet music)</button>
-            <button type="button" data-demo="mia-and-sebastians-theme.musicxml">mia + sebastian’s theme (sheet music)</button>
-            <button type="button" data-demo="ode-to-joy.musicxml">ode to joy (sheet music)</button>
-            <button type="button" data-demo="ode-to-joy.mid">ode to joy (midi)</button>
+            <p id="demos-label">sheet music</p>
+            <button type="button" data-demo="city-of-stars.musicxml">city of stars</button>
+            <button type="button" data-demo="waltz-in-a-minor.musicxml">waltz in a minor</button>
+            <button type="button" data-demo="mia-and-sebastians-theme.musicxml">mia + sebastian’s theme</button>
+            <button type="button" data-demo="ode-to-joy.musicxml">ode to joy</button>
+            <button type="button" data-demo="ode-to-joy.mid">ode to joy <small>MIDI</small></button>
           </div>
           <div id="saved-songs" role="group" aria-labelledby="saved-label" hidden>
             <p id="saved-label">your songs (saved in this browser)</p>
@@ -43,60 +43,91 @@
           </div>
         </div>
       </details>
-      <span class="formats">PDF, MusicXML (.musicxml, .xml, .mxl), or MIDI (.mid, .midi) · free scores on musescore.com + imslp.org</span>
-      <div id="pdf-progress" class="formats" hidden>
-        <span id="pdf-message" role="status"></span>
-        <button id="cancel-pdf" class="link" type="button">cancel</button>
-      </div>
-    </section>
-
-    <div class="title-row">
-      <h2 id="title" class="title" hidden></h2>
-      <button id="forget" class="link" type="button" hidden title="remove from your songs">forget</button>
     </div>
-
-    <section id="transport" class="transport" aria-label="playback" hidden>
-      <button id="play" class="btn" type="button" aria-label="play">▶</button>
-      <button id="restart" class="btn" type="button" aria-label="restart">⟲</button>
-      <button id="practice" class="btn" type="button" aria-pressed="false" aria-describedby="practice-feedback">practice with mic</button>
-      <input id="seek" type="range" min="0" max="1000" value="0" aria-label="position">
-      <span id="time" class="time">0 / 0</span>
-
-      <label class="speed">speed
-        <input id="speed" type="range" min="0.25" max="1.5" step="0.05" value="1">
-        <span id="speedLabel">100%</span>
-      </label>
-
-      <div class="group" role="group" aria-label="hands">
-        <button id="rh" class="btn toggle right" type="button" aria-pressed="true" title="right-hand sound">right hand</button>
-        <button id="lh" class="btn toggle left" type="button" aria-pressed="true" title="left-hand sound">left hand</button>
+  </header>
+  <main>
+    <div id="pdf-progress" hidden>
+      <span id="pdf-message" role="status"></span>
+      <button id="cancel-pdf" class="link" type="button">cancel</button>
+    </div>
+    <section class="stand" aria-label="music stand">
+      <div class="score-header">
+        <div class="title-row">
+          <h2 id="title" hidden></h2>
+          <button id="forget" class="link" type="button" hidden title="remove from your songs">forget</button>
+          <p id="status" role="status">loading piano sounds…</p>
+        </div>
+        <div class="hands" role="group" aria-label="hands" hidden>
+          <button id="lh" class="btn left" type="button" aria-pressed="true" title="left-hand sound">left<span> hand</span></button>
+          <button id="rh" class="btn right" type="button" aria-pressed="true" title="right-hand sound">right<span> hand</span></button>
+        </div>
       </div>
-
-      <div class="group" role="group" aria-label="loop">
-        <button id="loopA" class="btn" type="button" title="loop from here">loop from</button>
-        <button id="loopB" class="btn" type="button" title="loop to here">to</button>
-        <button id="loopClear" class="btn" type="button" title="stop looping" disabled>×</button>
-      </div>
+      <section id="sheet" class="sheet" aria-label="Sheet music" hidden></section>
+      <p id="practice-feedback" role="status" hidden></p>
+      <section id="transport" class="transport" aria-label="playback" hidden>
+        <div class="position">
+          <button id="restart" class="btn" type="button" aria-label="restart" title="restart">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6"/></svg>
+          </button>
+          <button id="play" class="btn" type="button" aria-label="play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 20 12 7 20Z"/><path d="M6 5h3v14H6zm9 0h3v14h-3z"/></svg>
+          </button>
+          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="position">
+          <span id="time">0:00 / 0:00</span>
+        </div>
+        <div class="tools">
+          <label class="speed">speed
+            <input id="speed" aria-label="speed" type="range" min="0.25" max="1.5" step="0.05" value="1">
+            <span id="speedLabel">100%</span>
+          </label>
+          <details class="loop">
+            <summary class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12v-2a4 4 0 0 1 4-4h13l-3-3m0 6 3-3M21 12v2a4 4 0 0 1-4 4H4l3 3m0-6-3 3"/></svg>loop</summary>
+            <div class="panel">
+              <button id="loopA" class="btn" type="button" title="loop from here">from here</button>
+              <button id="loopB" class="btn" type="button" title="loop to here">to here</button>
+              <button id="loopClear" class="btn" type="button" disabled>clear</button>
+            </div>
+          </details>
+          <button id="practice" title="practice with mic" class="btn" type="button" aria-pressed="false" aria-describedby="practice-feedback">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 1 0 14 0m-7 7v4m-3 0h6"/></svg>
+            <span>practice<span class="mic-label"> with mic</span></span><span>stop<span class="mic-label"> listening</span></span>
+          </button>
+        </div>
+      </section>
     </section>
-
-    <p id="practice-feedback" class="practice-feedback" role="status" hidden></p>
-    <section id="sheet" class="sheet" hidden></section>
-
-    <div class="now" aria-live="off"><span id="now"></span></div>
-
-    <section class="piano-wrap">
+    <section class="piano-wrap" aria-label="piano keyboard">
       <div class="options">
-        <label><input id="showNames" type="checkbox" checked> note names</label>
-        <label><input id="swing" type="checkbox"> swing</label>
-        <label><input id="showHints" type="checkbox" checked> keyboard letters</label>
-        <span class="legend"><span class="dot right"></span>right hand <span class="dot left"></span>left hand <span class="dot you"></span>you</span>
+        <details class="settings">
+          <summary class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>settings</summary>
+          <div class="panel">
+            <label><input id="showNames" type="checkbox" checked> note names</label>
+            <label><input id="showHints" type="checkbox" checked> keyboard letters</label>
+            <label><input id="swing" type="checkbox"> swing</label>
+          </div>
+        </details>
+        <div class="now" aria-live="off"><span id="now"></span></div>
+        <span class="legend"><i></i>you</span>
+        <div class="range" hidden>
+          <button class="btn" id="lower" aria-label="show lower octave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+          <span id="range"></span>
+          <button class="btn" id="higher" aria-label="show higher octave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        </div>
       </div>
       <div class="keyboard-scroll"><div id="keyboard" class="keyboard show-names show-hints"></div></div>
-      <p class="help">play along with your keyboard: <kbd>A</kbd>-<kbd>;</kbd> white keys, <kbd>W</kbd><kbd>E</kbd> <kbd>T</kbd><kbd>Y</kbd><kbd>U</kbd> <kbd>O</kbd><kbd>P</kbd> black keys, <kbd>Z</kbd>/<kbd>X</kbd> octave down/up (<span id="octave">C4</span>) · <kbd>space</kbd> play/pause</p>
-      <p id="status" class="status">loading piano sounds…</p>
     </section>
+    <footer>
+      <span>upload PDF, MusicXML or MIDI · free scores on <a href="https://musescore.com/" target="_blank" rel="noopener">musescore</a> + <a href="https://imslp.org/" target="_blank" rel="noopener">imslp</a></span>
+      <details class="shortcuts">
+        <summary class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1m4 0h.1m4 0h.1m4 0h.1M6 12h.1m4 0h.1m4 0h.1m4 0h.1M9 15h6"/></svg>keyboard shortcuts</summary>
+        <div class="panel">
+          <p>white keys <kbd>A S D F G H J K L ;</kbd></p>
+          <p>black keys <kbd>W E T Y U O P</kbd></p>
+          <p>octave (<span id="octave">C4</span>) <kbd>Z / X</kbd></p>
+          <p>play / pause <kbd>space</kbd></p>
+        </div>
+      </details>
+    </footer>
   </main>
-
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

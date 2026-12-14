@@ -78,7 +78,7 @@ const player = new Player(sampler, {
     showNow();
   },
   cursor: (i) => sheetCursor?.goTo(i),
-  stopped: () => (ui.play.textContent = "▶"),
+  stopped: () => setPlaying(false),
 });
 
 const practiceButton = $<HTMLButtonElement>("practice");
@@ -87,7 +87,7 @@ practiceButton.addEventListener("click", () => {
   if (practice.active) return practice.stop();
   if (!song) return;
   player.pause();
-  ui.play.textContent = "▶";
+  setPlaying(false);
   const notes = song.notes.filter(note => player.sound[note.hand]);
   void practice.start(notes, player.position >= song.length ? 0 : player.position);
 });
@@ -115,12 +115,40 @@ function fitKeyboard() {
   ui.octave.textContent = noteName(keys.octaveBase);
 }
 fitKeyboard();
-// On narrow screens the keyboard scrolls sideways; start centred on middle C.
+// Keys capture drags for glissandos. Provide a separate way to pan by octave.
 const scroller = ui.keyboard.parentElement!;
-scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2;
+const lower = $<HTMLButtonElement>("lower");
+const higher = $<HTMLButtonElement>("higher");
+const whites = [...ui.keyboard.querySelectorAll<HTMLElement>(".white")];
+function updateRange() {
+  const step = ui.keyboard.offsetWidth / whites.length;
+  const left = Math.max(0, Math.min(scroller.scrollLeft, scroller.scrollWidth - scroller.clientWidth));
+  const first = Math.round(left / step);
+  const last = Math.round((left + scroller.clientWidth) / step) - 1;
+  $("range").textContent = [first, last].map(i => noteName(Number(whites[i].dataset.midi))).join(" - ");
+  lower.disabled = scroller.scrollLeft < 1;
+  higher.disabled = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
+}
+function shiftKeyboard(direction: number) {
+  scroller.scrollBy({ left: direction * 7 * ui.keyboard.offsetWidth / whites.length });
+}
+lower.onclick = () => shiftKeyboard(-1);
+higher.onclick = () => shiftKeyboard(1);
+scroller.addEventListener("scroll", updateRange);
+new ResizeObserver(() => {
+  lower.parentElement!.hidden = scroller.scrollWidth <= scroller.clientWidth;
+  scroller.scrollTo({ left: (scroller.scrollWidth - scroller.clientWidth) / 2, behavior: "instant" });
+  updateRange();
+}).observe(scroller);
 
 let savedName: string | undefined; // set when the current song is one of "your songs"
 let currentLoad: AbortController | undefined;
+function beginLoad() {
+  currentLoad?.abort();
+  currentLoad = new AbortController();
+  pdfProgress.hidden = true;
+  return currentLoad;
+}
 const pdfProgress = $("pdf-progress");
 const pdfMessage = $("pdf-message");
 const cancelPdf = $("cancel-pdf");
@@ -131,15 +159,14 @@ cancelPdf.addEventListener("click", () => {
 });
 
 /** Load a file. Uploads (`save`) are also remembered under "your songs". */
-async function loadFile(file: File, save = false, libraryName = file.name, pdfReader?: SavedSong["pdfReader"]) {
+async function loadFile(file: File, options: { save?: boolean; saved?: SavedSong; request?: AbortController } = {}) {
+  const { save, saved, request = beginLoad() } = options;
+  const libraryName = saved?.name ?? file.name;
+  let pdfReader = saved?.pdfVersion === PDF_READER_VERSION ? saved.pdfReader : undefined;
   practice.stop();
-  currentLoad?.abort();
-  const request = new AbortController();
-  currentLoad = request;
   const isPdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf";
   pdfProgress.hidden = !isPdf;
   cancelPdf.hidden = false;
-  unlockAudio();
   ui.status.textContent = `reading ${file.name}…`;
   let scoreContainer: HTMLDivElement | undefined;
   try {
@@ -150,7 +177,7 @@ async function loadFile(file: File, save = false, libraryName = file.name, pdfRe
       pdfMessage.textContent = "checking saved scores…";
       const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
       pdfHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-      const cached = await getSong(libraryName);
+      const cached = await getSong(libraryName).catch(() => undefined);
       request.signal.throwIfAborted();
       if (cached?.pdfHash === pdfHash && cached.pdfVersion === PDF_READER_VERSION && cached.playbackName && cached.pdfReader) {
         pdfReader = cached.pdfReader;
@@ -174,7 +201,7 @@ async function loadFile(file: File, save = false, libraryName = file.name, pdfRe
       ui.sheet.append(scoreContainer);
       const result = await parseMusicXml(playable, scoreContainer);
       nextSong = result.song;
-      nextCursor = new SheetCursor(result.osmd, result.noteBeats, (beats) => {
+      nextCursor = new SheetCursor(ui.sheet, result.osmd, result.noteBeats, (beats) => {
         // On a repeated passage, return to the most recent pass.
         const position = player.position;
         const beat = beats.filter(b => b <= position + 1e-6).at(-1) ?? beats[0];
@@ -185,15 +212,22 @@ async function loadFile(file: File, save = false, libraryName = file.name, pdfRe
     }
     request.signal.throwIfAborted();
     if (!nextSong.notes.length) throw new Error("no notes found");
-    const name = save || (await getSong(libraryName)) ? libraryName : undefined;
-    request.signal.throwIfAborted();
+    let name = saved?.name;
     if (isPdf || /\.pdf$/i.test(libraryName)) nextSong.title = libraryName.replace(/\.pdf$/i, "");
     if (save) {
-      await saveSong({
-        name: libraryName, title: nextSong.title, file: playable, playbackName: playable.name,
-        pdfHash, pdfReader, pdfVersion: isPdf ? PDF_READER_VERSION : undefined, added: Date.now(),
-      });
-      await refreshMine();
+      const bytes = await playable.arrayBuffer();
+      request.signal.throwIfAborted();
+      try {
+        await saveSong({
+          name: libraryName, title: nextSong.title, file: bytes, playbackName: playable.name,
+          pdfHash, pdfReader, pdfVersion: isPdf ? PDF_READER_VERSION : undefined, added: Date.now(),
+        });
+        name = libraryName;
+        await refreshMine();
+      } catch {
+        // The score can still play if storage is blocked or full.
+        name = undefined;
+      }
     }
     request.signal.throwIfAborted();
     practice.stop();
@@ -212,7 +246,10 @@ async function loadFile(file: File, save = false, libraryName = file.name, pdfRe
     ui.title.textContent = song.title;
     ui.title.hidden = false;
     ui.transport.hidden = false;
+    document.querySelector<HTMLElement>(".hands")!.hidden = false;
+    ui.sheet.scrollTo(0, 0);
     ui.status.textContent = `${song.notes.length} notes · ${song.bpm} bpm`;
+    if (save && !name) ui.status.textContent += " · couldn’t save in this browser";
     if (/\.pdf$/i.test(libraryName) && pdfReader !== "engraved") {
       pdfMessage.textContent = pdfReader === "optical"
         ? "read from images - check the notes against the PDF before practicing."
@@ -238,7 +275,7 @@ async function loadFile(file: File, save = false, libraryName = file.name, pdfRe
 
 ui.file.addEventListener("change", () => {
   const f = ui.file.files?.[0];
-  if (f) loadFile(f, true);
+  if (f) loadFile(f, { save: true });
   ui.file.value = "";
 });
 
@@ -248,32 +285,47 @@ function dismissSongs() {
   songTrigger.focus({ preventScroll: true });
 }
 
-ui.songs.addEventListener("click", async (event) => {
+async function openSong({ demo, saved }: DOMStringMap) {
+  const request = beginLoad();
+  try {
+    if (demo) {
+      const res = await fetch(`${import.meta.env.BASE_URL}songs/${demo}`, { signal: request.signal });
+      if (!res.ok) throw new Error("demo unavailable");
+      const file = new File([await res.blob()], demo);
+      request.signal.throwIfAborted();
+      await loadFile(file, { request });
+    } else if (saved) {
+      const song = await getSong(saved);
+      request.signal.throwIfAborted();
+      if (!song) throw new Error("saved song unavailable");
+      await loadFile(new File([song.file], song.playbackName ?? song.name), { saved: song, request });
+    }
+  } catch {
+    if (!request.signal.aborted) ui.status.textContent = "couldn’t open that song. try choosing it again.";
+  }
+}
+
+ui.songs.addEventListener("click", (event) => {
   const choice = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
   if (!choice) return;
   dismissSongs();
-  const { demo, saved } = choice.dataset;
-  try {
-    if (demo) {
-      const res = await fetch(`${import.meta.env.BASE_URL}songs/${demo}`);
-      if (!res.ok) throw new Error("demo unavailable");
-      await loadFile(new File([await res.blob()], demo));
-    } else if (saved) {
-      const song = await getSong(saved);
-      if (!song) throw new Error("saved song unavailable");
-      const reader = song.pdfVersion === PDF_READER_VERSION ? song.pdfReader : undefined;
-      await loadFile(new File([song.file], song.playbackName ?? song.name), false, song.name, reader);
-    }
-  } catch {
-    ui.status.textContent = "couldn't open that song. try choosing it again.";
-  }
+  void openSong(choice.dataset);
 });
 
-function dismissOutsideSongs(event: Event) {
-  if (!ui.songs.contains(event.target as Node)) ui.songs.open = false;
+function dismissOutsideMenus(event: Event) {
+  document.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(menu => {
+    if (!menu.contains(event.target as Node)) menu.open = false;
+  });
 }
-document.addEventListener("pointerdown", dismissOutsideSongs);
-document.addEventListener("focusin", dismissOutsideSongs);
+document.addEventListener("pointerdown", dismissOutsideMenus);
+document.addEventListener("focusin", dismissOutsideMenus);
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  const menu = document.querySelector<HTMLDetailsElement>("details[open]");
+  if (!menu) return;
+  menu.open = false;
+  menu.querySelector("summary")?.focus({ preventScroll: true });
+});
 ui.songs.addEventListener("keydown", (event) => {
   if (ui.songs.open || event.key === " ") event.stopPropagation();
   if (event.key === "Escape" && ui.songs.open) dismissSongs();
@@ -311,7 +363,7 @@ ui.forget.addEventListener("click", async () => {
 
 ui.swing.addEventListener("change", () => {
   player.setSwing(ui.swing.checked);
-  ui.play.textContent = player.playing ? "❚❚" : "▶";
+  setPlaying(player.playing);
 });
 
 // drag a file anywhere onto the page
@@ -319,33 +371,42 @@ window.addEventListener("dragover", (e) => e.preventDefault());
 window.addEventListener("drop", (e) => {
   e.preventDefault();
   const f = e.dataTransfer?.files[0];
-  if (f) loadFile(f, true);
+  if (f) loadFile(f, { save: true });
 });
 
 // ---- transport controls ----
+function setPlaying(playing: boolean) {
+  ui.play.setAttribute("aria-label", playing ? "pause" : "play");
+}
+
 function togglePlay() {
   if (!song) return;
   practice.stop();
   unlockAudio();
   if (player.playing) {
     player.pause();
-    ui.play.textContent = "▶";
+    setPlaying(false);
   } else {
     player.play();
-    ui.play.textContent = "❚❚";
+    setPlaying(true);
   }
 }
 ui.play.addEventListener("click", togglePlay);
 ui.restart.addEventListener("click", () => { practice.stop(); player.seek(loopFrom ?? 0); });
 window.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !(e.target as HTMLElement).matches("input[type=text], input[type=checkbox], textarea, #practice")) {
+  if (e.code === "Space" && !(e.target as HTMLElement).matches("input:not([type=range]), textarea, summary, button:not(#play)")) {
     e.preventDefault();
     togglePlay();
   }
 });
 
+function paintRange(control: HTMLInputElement) {
+  const value = (control.valueAsNumber - Number(control.min)) / (Number(control.max) - Number(control.min));
+  control.style.setProperty("--fill", `${value * 100}%`);
+}
+paintRange(ui.speed);
 let scrubbing = false;
-ui.seek.addEventListener("input", () => { practice.stop(); scrubbing = true; });
+ui.seek.addEventListener("input", () => { practice.stop(); scrubbing = true; paintRange(ui.seek); });
 ui.seek.addEventListener("change", () => {
   scrubbing = false;
   player.seek((Number(ui.seek.value) / 1000) * player.length);
@@ -354,6 +415,7 @@ ui.seek.addEventListener("change", () => {
 ui.speed.addEventListener("input", () => {
   const f = Number(ui.speed.value);
   player.setSpeed(f);
+  paintRange(ui.speed);
   ui.speedLabel.textContent = `${Math.round(f * 100)}%`;
 });
 
@@ -401,8 +463,13 @@ const fmt = (beats: number) => {
 (function tick() {
   if (song) {
     const pos = Math.min(player.position, player.length);
-    if (!scrubbing) ui.seek.value = String(Math.round((pos / player.length) * 1000));
-    ui.time.textContent = `${fmt(pos)} / ${fmt(player.length)}`;
+    const progress = Math.round((pos / player.length) * 1000);
+    if (Number.isFinite(progress) && !scrubbing && ui.seek.valueAsNumber !== progress) {
+      ui.seek.valueAsNumber = progress;
+      paintRange(ui.seek);
+    }
+    const time = `${fmt(scrubbing ? ui.seek.valueAsNumber / 1000 * player.length : pos)} / ${fmt(player.length)}`;
+    if (ui.time.textContent !== time) ui.time.textContent = time;
   }
   requestAnimationFrame(tick);
 })();
@@ -413,3 +480,6 @@ for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () 
 samplesLoaded.then(() => {
   if (ui.status.textContent === "loading piano sounds…") ui.status.textContent = "";
 });
+
+// Start with a readable score. Audio waits for a user gesture.
+void openSong({ demo: "mia-and-sebastians-theme.musicxml" });

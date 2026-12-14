@@ -17,13 +17,18 @@ export async function parseMusicXml(file: File, container: HTMLElement) {
     drawComposer: false,
     drawCredits: false,
     drawPartNames: false,
-    followCursor: true,
+    followCursor: false,
+    defaultColorMusic: "#293455",
+    cursorsOptions: [{ type: 0, color: "#9aa6ff", alpha: 0.48, follow: true }],
     autoBeam: true, // beam eighths together when a file leaves beams out
   });
   // OSMD reads .mxl (zipped) from a Blob and plain XML from a string.
   const isZip = /\.mxl$/i.test(file.name);
   const text = isZip ? "" : await file.text();
   await osmd.load(isZip ? file : text, file.name);
+  osmd.EngravingRules.PageTopMargin = 1;
+  osmd.EngravingRules.PageTopMarginNarrow = 1;
+  osmd.Zoom = container.clientWidth < 600 ? 0.74 : 0.84;
   osmd.render();
 
   const sheet = osmd.Sheet;

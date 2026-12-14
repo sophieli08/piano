@@ -5,6 +5,7 @@ export class SheetCursor {
   private at = 0;
 
   constructor(
+    private viewport: HTMLElement,
     private osmd: OpenSheetMusicDisplay,
     noteBeats: Map<Note, number[]>,
     seek: (beats: number[]) => void,
@@ -38,5 +39,14 @@ export class SheetCursor {
     }
     // Draw only the destination, even for long jumps back through the score.
     c.update();
+    // Follow the staff inside the scroll pane without moving the rest of the page.
+    const marker = c.cursorElement.getBoundingClientRect();
+    const bounds = this.viewport.getBoundingClientRect();
+    if (marker.bottom > bounds.bottom - 10 || marker.top < bounds.top + 10) {
+      this.viewport.scrollTop += marker.top - bounds.top - (bounds.height - marker.height) / 2;
+    }
+    if (marker.right > bounds.right || marker.left < bounds.left) {
+      this.viewport.scrollLeft += marker.left - bounds.left - bounds.width / 2;
+    }
   }
 }
