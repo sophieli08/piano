@@ -5,6 +5,7 @@ import { Keyboard } from "./keyboard";
 import { type SavedSong, forgetSong, getSong, listSongs, saveSong } from "./library";
 import { noteName } from "./noteNames";
 import { parseMidi } from "./parse/midi";
+import { PDF_READER_VERSION, recognizePdf } from "./parse/pdf";
 import { Player } from "./player";
 import { MicPractice } from "./practice";
 import type { SheetCursor } from "./sheet";
@@ -151,11 +152,10 @@ async function loadFile(file: File, save = false, libraryName = file.name, pdfRe
       pdfHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
       const cached = await getSong(libraryName);
       request.signal.throwIfAborted();
-      if (cached?.pdfHash === pdfHash && cached.playbackName && cached.pdfReader) {
+      if (cached?.pdfHash === pdfHash && cached.pdfVersion === PDF_READER_VERSION && cached.playbackName && cached.pdfReader) {
         pdfReader = cached.pdfReader;
         playable = new File([cached.file], cached.playbackName);
       } else {
-        const { recognizePdf } = await import("./parse/pdf");
         const result = await recognizePdf(file, request.signal, (message) => { pdfMessage.textContent = message; });
         playable = result.playable;
         pdfReader = result.optical ? "optical" : "engraved";
@@ -189,7 +189,10 @@ async function loadFile(file: File, save = false, libraryName = file.name, pdfRe
     request.signal.throwIfAborted();
     if (isPdf || /\.pdf$/i.test(libraryName)) nextSong.title = libraryName.replace(/\.pdf$/i, "");
     if (save) {
-      await saveSong({ name: libraryName, title: nextSong.title, file: playable, playbackName: playable.name, pdfHash, pdfReader, added: Date.now() });
+      await saveSong({
+        name: libraryName, title: nextSong.title, file: playable, playbackName: playable.name,
+        pdfHash, pdfReader, pdfVersion: isPdf ? PDF_READER_VERSION : undefined, added: Date.now(),
+      });
       await refreshMine();
     }
     request.signal.throwIfAborted();
@@ -258,7 +261,8 @@ ui.songs.addEventListener("click", async (event) => {
     } else if (saved) {
       const song = await getSong(saved);
       if (!song) throw new Error("saved song unavailable");
-      await loadFile(new File([song.file], song.playbackName ?? song.name), false, song.name, song.pdfReader);
+      const reader = song.pdfVersion === PDF_READER_VERSION ? song.pdfReader : undefined;
+      await loadFile(new File([song.file], song.playbackName ?? song.name), false, song.name, reader);
     }
   } catch {
     ui.status.textContent = "couldn't open that song. try choosing it again.";

@@ -111,13 +111,13 @@ export class Player {
 
   pause() {
     this.transport.pause();
-    this.silence();
+    this.cancelPlayback();
   }
 
   stop() {
     this.transport.stop();
     this.transport.ticks = 0;
-    this.silence();
+    this.cancelPlayback();
     this.hooks.cursor(0);
     this.hooks.stopped();
   }
@@ -125,7 +125,7 @@ export class Player {
   seek(beat: number) {
     const wasPlaying = this.playing;
     if (wasPlaying) this.transport.pause();
-    this.silence();
+    this.cancelPlayback();
     this.transport.ticks = Math.round(this.time(beat) * this.transport.PPQ);
     this.hooks.cursor(this.cursorIndexAt(beat));
     if (wasPlaying) this.transport.start();
@@ -165,6 +165,13 @@ export class Player {
     if (c > 0) return void this.held.set(k, c);
     this.held.delete(k);
     this.hooks.release(midi, hand);
+  }
+
+  private cancelPlayback() {
+    // Transport schedules upcoming keys and cursor moves ahead of the audio.
+    // Drop those pending draws before seeking, pausing or loading a score.
+    Tone.getDraw().cancel(0);
+    this.silence();
   }
 
   private silence() {

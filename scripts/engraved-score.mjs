@@ -1,9 +1,12 @@
+import { opusPage } from "./opus-score.mjs";
+
 // Read a narrowly defined legacy engraving format. Coordinates are PDF points,
 // positive upwards, with five points between staff lines. Path operators are
 // pdf.js 4.x moveTo (13), lineTo (14), curveTo (15), close (18), rect (19).
-function paths(ops) {
+function paths(ops, staffSpace) {
+  const space = staffSpace ?? 1;
   let move;
-  let m = [1, 0, 0, 1, 0, 0];
+  let m = [1 / space, 0, 0, 1 / space, 0, 0];
   const stack = [],
     lines = [],
     beams = [],
@@ -38,7 +41,8 @@ function paths(ops) {
         bars.push(segment(2));
         break;
       case "19":
-        if (near(p[3], 2.5)) beams.push({ x: p[0], y: p[1], end: p[0] + p[2], top: p[1] });
+        if (near(Math.abs(d * p[3]), staffSpace ? 0.5 : 2.5, 0.08))
+          beams.push({ ...segment(0), end: x(p[0] + p[2], p[1]) });
         break;
       case "13,14":
         lines.push(segment(2));
@@ -221,10 +225,9 @@ function pageMeasures({ text, ops }) {
 
 // 24 divisions per quarter represent both triplets and 32nd notes exactly.
 // Accept a second voice only when simultaneous columns agree with its clock.
-function voices(events) {
+function voices(events, length) {
   const total = events.reduce((sum, e) => sum + e.duration, 0);
-  if (total === 96) return [events];
-  if (total !== 192) throw new Error("incomplete measure");
+  if (total !== length * 2) throw new Error("incomplete measure");
   const parts = [[], []],
     clock = [0, 0];
   for (let i = 0; i < events.length; i++) {
@@ -243,7 +246,7 @@ function voices(events) {
       clock[j] += events[i].duration;
     }
   }
-  if (clock.some((n) => n !== 96)) throw new Error("unequal voices");
+  if (clock.some((n) => n !== length)) throw new Error("unequal voices");
   return parts;
 }
 
@@ -293,8 +296,9 @@ const types = new Map([
   [6, "16th"],
   [3, "32nd"],
 ]);
-function writeEvent(e, staff, voice) {
-  const type = types.get((e.duration * (e.triplet ? 1.5 : 1)) / (e.dot ? 1.5 : 1));
+function writeEvent(e, staff, voice, scale) {
+  const tuplet = e.tuplet ?? (e.triplet ? { index: e.triplet, actual: 3, normal: 2 } : null);
+  const type = types.get((e.duration * (tuplet ? tuplet.actual / tuplet.normal : 1)) / (e.dot ? 1.5 : 1));
   if (!type) throw new Error("unsupported duration");
   return (e.notes.length ? e.notes : [null])
     .map((n, i) => {
@@ -308,15 +312,18 @@ function writeEvent(e, staff, voice) {
       }
       const ties = (tag) => (n?.stop ? `<${tag} type="stop"/>` : "") + (n?.start ? `<${tag} type="start"/>` : "");
       let marks = ties("tied");
-      if (!i && (e.triplet === 1 || e.triplet === 3))
-        marks += `<tuplet type="${e.triplet === 1 ? "start" : "stop"}"/>`;
+      if (!i && tuplet && (tuplet.index === 1 || tuplet.index === tuplet.actual))
+        marks += `<tuplet type="${tuplet.index === 1 ? "start" : "stop"}"/>`;
       if (!i && e.fermata) marks += "<fermata/>";
       if (e.arpeggio) marks += "<arpeggiate/>";
-      const timing = e.triplet
-        ? "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>"
+      if (!i && e.ornament) marks += `<ornaments><${e.ornament}/></ornaments>`;
+      const timing = tuplet
+        ? `<time-modification><actual-notes>${tuplet.actual}</actual-notes><normal-notes>${tuplet.normal}</normal-notes></time-modification>`
         : "";
       return (
-        `<note>${i ? "<chord/>" : ""}${pitch}<duration>${e.duration}</duration>${ties("tie")}` +
+        `<note>${e.grace ? "<grace/>" : ""}${i ? "<chord/>" : ""}${pitch}` +
+        (e.grace ? "" : `<duration>${Math.round(e.duration * scale)}</duration>`) +
+        ties("tie") +
         `<voice>${voice}</voice><type>${type}</type>${e.dot ? "<dot/>" : ""}${timing}` +
         `<staff>${staff}</staff>${marks ? `<notations>${marks}</notations>` : ""}</note>`
       );
@@ -327,26 +334,50 @@ function writeEvent(e, staff, voice) {
 export function readEngraved(pages) {
   if (!pages.length) return null;
   const text = pages[0].text;
-  const meter = text
-    .filter((t) => near(t.transform[3], 20) && /^[0-9]$/.test(t.str))
-    .map((t) => t.str)
-    .join("");
-  // 4/4 in both staves, with no later changes of time signature.
-  if (
-    meter !== "4444" ||
-    pages.slice(1).some((p) => p.text.some((t) => near(t.transform[3], 20) && /^[0-9]$/.test(t.str)))
-  )
-    return null;
   const labels = text
     .map((t) => t.str)
     .join("")
     .replace(/\s/g, "");
+  const opus = text.some((t) => t.str === "&") && text.some((t) => t.str === "?");
+  let measures, meter;
+  if (opus) {
+    const decoded = pages.map((page) => opusPage(page, paths));
+    measures = decoded.flatMap((page) => page.measures);
+    meter = decoded.map((page) => page.digits).join("");
+  } else {
+    meter = pages
+      .flatMap((p) => p.text.filter((t) => near(t.transform[3], 20) && /^[0-9]$/.test(t.str)).map((t) => t.str))
+      .join("");
+    if (!meter) return null;
+    measures = pages.flatMap(pageMeasures);
+  }
+  // Require matching time signatures on both staves and complete voices.
+  if (!/^([1-9][248])\1$/.test(meter)) return null;
+  const beats = Number(meter[0]),
+    beatType = Number(meter[1]);
+  const length = (beats * 96) / beatType;
+  const total = (events) => events.reduce((n, e) => n + (e.grace ? 0 : e.duration), 0);
+  for (const [i, m] of measures.entries()) {
+    if (!m.voices)
+      m.voices = m.parts.map((events) =>
+        total(events) === length || (i === 0 && total(events) < length) ? [events] : voices(events, length),
+      );
+    const durations = m.voices.flat().map(total);
+    const ticks = durations[0];
+    if (
+      !ticks ||
+      durations.some((n) => !near(n, ticks, 0.001)) ||
+      (!near(ticks, length, 0.001) && !(i === 0 && ticks < length))
+    )
+      throw Error("incomplete measure");
+    m.length = ticks;
+  }
+  if (!opus) linkNotes(measures);
   const tempo = Number(labels.match(/\ueca5=(\d{2,3})/)?.[1]);
-  const measures = pages.flatMap(pageMeasures);
-  for (const m of measures) m.voices = m.parts.map(voices);
-  linkNotes(measures);
+  const scale = measures.some((m) => m.voices.flat(2).some((e) => e.tuplet?.actual === 5)) ? 5 : 1;
+  const pickup = measures[0].length < length;
   let header =
-    "<attributes><divisions>24</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>" +
+    `<attributes><divisions>${24 * scale}</divisions><key><fifths>0</fifths></key><time><beats>${beats}</beats><beat-type>${beatType}</beat-type></time><staves>2</staves>` +
     '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>';
   if (tempo)
     header +=
@@ -355,15 +386,20 @@ export function readEngraved(pages) {
       '</per-minute></metronome></direction-type><sound tempo="' +
       tempo +
       '"/></direction>';
+  else if (/Allegretto/i.test(labels))
+    header +=
+      '<direction placement="above"><direction-type><words>Allegretto</words></direction-type><sound tempo="112"/></direction>';
   if (/swing/i.test(labels))
     header += '<direction placement="above"><direction-type><words>Swing</words></direction-type></direction>';
   const body = measures
     .map((m, i) => {
       const lines = m.voices.flatMap((parts, hand) =>
-        parts.map((events, v) => events.map((e) => writeEvent(e, hand + 1, hand + 1 + 2 * v)).join("")),
+        parts.map((events, v) => events.map((e) => writeEvent(e, hand + 1, hand + 1 + 2 * v, scale)).join("")),
       );
-      const notes = lines.join("<backup><duration>96</duration></backup>");
-      return `<measure number="${i + 1}">${i ? "" : header}${notes}</measure>`;
+      const notes = lines.join(`<backup><duration>${Math.round(m.length * scale)}</duration></backup>`);
+      const left = m.forward ? '<barline location="left"><repeat direction="forward"/></barline>' : "";
+      const right = m.backward ? '<barline location="right"><repeat direction="backward"/></barline>' : "";
+      return `<measure number="${pickup ? i : i + 1}"${!i && pickup ? ' implicit="yes"' : ""}>${i ? "" : header}${left}${notes}${right}</measure>`;
     })
     .join("");
   return (

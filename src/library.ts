@@ -9,6 +9,7 @@ export interface SavedSong {
   file: Blob;
   playbackName?: string; // for PDF uploads, file contains the recognized MusicXML
   pdfHash?: string;
+  pdfVersion?: number;
   pdfReader?: "engraved" | "optical";
   added: number;
 }

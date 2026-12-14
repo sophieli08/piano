@@ -37,14 +37,30 @@ export async function parseMusicXml(file: File, container: HTMLElement) {
     cursorBeats.push(beat);
     for (const ve of it.CurrentVoiceEntries) {
       if (ve.IsGrace) continue;
+      // Grace notes share a timestamp with their principal note. Borrow a
+      // short slice of that voice's beat so the other hand stays in time.
+      const grace = ve.ParentSourceStaffEntry.VoiceEntries.filter(
+        entry => entry.IsGrace && !entry.GraceAfterMainNote && entry.ParentVoice === ve.ParentVoice,
+      );
+      const lead = grace.length ? Math.min(grace.length / 8, (ve.Notes[0]?.Length.RealValue ?? 0) * 4 * 0.4) : 0;
+      grace.forEach((entry, i) => {
+        const duration = lead / grace.length;
+        for (const note of entry.Notes) {
+          const ev = toEvent(note, beat + i * duration);
+          if (ev && duration > 0) notes.push({ ...ev, duration });
+        }
+      });
       for (const note of ve.Notes) {
         // Keep every printed position, including rests and the continuation of a tie.
         // The same symbol can occur more than once in the playback timeline.
         const beats = noteBeats.get(note);
         if (beats) beats.push(beat);
         else noteBeats.set(note, [beat]);
-        const ev = toEvent(note, beat);
-        if (ev) notes.push(ev);
+        const ev = toEvent(note, beat + lead);
+        if (ev) {
+          ev.duration -= lead;
+          notes.push(ev);
+        }
       }
     }
     it.moveToNext();

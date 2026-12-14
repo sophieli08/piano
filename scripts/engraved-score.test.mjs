@@ -76,3 +76,98 @@ test("keeps a held note in its own voice over a moving line", () => {
   assert.match(xml, /<voice>3<\/voice>/);
   assert.match(xml, /<voice>2<\/voice>/);
 });
+
+function opus(scale = 1) {
+  const mark = (str, x, y, fontName = "opus", size = 20) => ({
+    ...symbol(str.charCodeAt(0), x * scale, y * scale, size * scale),
+    fontName,
+  });
+  const line = (...coords) =>
+    path(
+      [13, 14],
+      coords.map((v) => v * scale),
+    );
+  return {
+    text: [
+      mark("&", 12, 100),
+      mark("?", 12, 50),
+      mark("3", 20, 110),
+      mark("4", 20, 100),
+      mark("3", 20, 50),
+      mark("4", 20, 40),
+      mark("œ", 30, 95),
+      mark("Œ", 30, 45),
+      mark("™", 54, 102.5, "repeat"),
+      mark("™", 54, 107.5, "repeat"),
+      mark("#", 63, 100),
+      mark("˙", 70, 100),
+      mark("˙", 70, 105),
+      mark("œ", 110, 110, "opus", 12),
+      mark("œ", 120, 105),
+      mark("˙", 70, 50),
+      mark("™", 80, 50, "dot"),
+      mark("™", 155, 102.5, "repeat"),
+      mark("™", 155, 107.5, "repeat"),
+    ],
+    ops: [
+      line(10, 115, 10, 35),
+      line(50, 115, 50, 35),
+      line(160, 115, 160, 35),
+      line(36.7, 95.8, 36.7, 113.5),
+      line(120.15, 104.2, 120.15, 87.5),
+    ],
+  };
+}
+
+test("Opus decodes a pickup, 3/4, chord, grace note, dotted bass and repeats at different scales", () => {
+  const xml = readEngraved([opus()]);
+  assert.equal(readEngraved([opus(0.8)]), xml);
+  assert.match(xml, /<beats>3<\/beats><beat-type>4/);
+  assert.match(xml, /<measure number="0" implicit="yes">/);
+  assert.match(xml, /<step>E<\/step><octave>4/);
+  assert.match(xml, /<backup><duration>24/);
+  assert.match(xml, /<step>G<\/step><alter>1/);
+  assert.match(xml, /<chord\/>/);
+  assert.match(xml, /<grace\/>/);
+  assert.match(xml, /<duration>72<\/duration><voice>2<\/voice><type>half<\/type><dot\/>/);
+  assert.match(xml, /<repeat direction="forward"/);
+  assert.match(xml, /<repeat direction="backward"/);
+});
+test("Opus refuses unrecognized music, mismatched staves and lost bars", () => {
+  const unknown = opus();
+  unknown.text.push({ ...unknown.text[0], str: "!" });
+  assert.throws(() => readEngraved([unknown]), /unknown Opus/);
+  const short = opus();
+  short.text = short.text.filter((t) => t.fontName !== "dot");
+  assert.throws(() => readEngraved([short]), /incomplete measure/);
+  const missing = opus();
+  missing.ops.splice(2, 1);
+  assert.throws(() => readEngraved([missing]), /incomplete note coverage/);
+});
+
+test("Opus keeps the time of a beamed triplet and quintuplet across an octave change", () => {
+  const score = opus();
+  score.text = score.text.filter((t) => t.transform[4] < 60 || t.transform[5] <= 50);
+  score.ops.pop();
+  const mark = (str, x, y, size = 20) => ({
+    ...symbol(str.charCodeAt(0), x, y, size),
+    fontName: size === 20 ? "opus" : "extra",
+  });
+  const addBeamed = (xs, beams) => {
+    for (const x of xs) {
+      score.text.push(mark("œ", x, 105));
+      score.ops.push(path([13, 14], [x + 0.15, 104.2, x + 0.15, 86]));
+    }
+    for (let j = 0; j < beams; j++) score.ops.push(path([19], [xs[0], 86 + 4 * j, xs.at(-1) - xs[0] + 1, 2.5]));
+    score.text.push(mark(String(xs.length), xs[Math.floor(xs.length / 2)], 116, 10.15));
+  };
+  addBeamed([60, 70, 80], 1);
+  addBeamed([90, 100, 110, 120, 130], 2);
+  score.text.push(mark("“", 117, 125, 10), mark("œ", 145, 105));
+  score.ops.push(path([13, 14], [132, 131.25, 159, 131.25]), path([13, 14], [145.15, 104.2, 145.15, 87.5]));
+  const xml = readEngraved([score]);
+  assert.match(xml, /<divisions>120/);
+  assert.equal(xml.match(/<duration>40<\/duration>/g).length, 3);
+  assert.equal(xml.match(/<duration>24<\/duration>/g).length, 5);
+  assert.equal(xml.match(/<octave>5<\/octave>/g).length, 3);
+});

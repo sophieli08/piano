@@ -1,3 +1,5 @@
+export const PDF_READER_VERSION = 3;
+
 // pdf2music recognizes the score locally in a dedicated worker.
 export async function recognizePdf(file: File, signal: AbortSignal, progress: (message: string) => void) {
   if (!(await file.slice(0, 1024).text()).includes("%PDF-")) throw new Error("missing PDF header");
@@ -5,7 +7,7 @@ export async function recognizePdf(file: File, signal: AbortSignal, progress: (m
   progress("reading printed notes…");
   const pdfData = await file.arrayBuffer();
   signal.throwIfAborted();
-  const worker = new Worker(`${import.meta.env.BASE_URL}pdf-reader/reader.js?v=2`, { type: "module" });
+  const worker = new Worker(`${import.meta.env.BASE_URL}pdf-reader/reader.js?v=${PDF_READER_VERSION}`, { type: "module" });
   let optical = false;
   let cancel: () => void;
   try {

@@ -1,13 +1,14 @@
 --- a/webapp/src/worker/worker.ts
 +++ b/webapp/src/worker/worker.ts
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,7 @@
++import { plausibleScore } from "./score-quality.mjs";
 +import { readEngraved } from "./engraved-score.mjs";
  import * as ort from "onnxruntime-web/wasm";
 +import runtimeUrl from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
  import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
  import * as pdfjs from "pdfjs-dist";
  import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-@@ -40,11 +42,10 @@
+@@ -40,11 +43,10 @@
    }
  }
 
@@ -22,7 +23,17 @@
 
  // The "?v=2" is a one-time cache buster: browsers that fetched this module
  // while it was (mistakenly) served as application/octet-stream cached that
-@@ -125,33 +126,20 @@
+@@ -68,6 +70,9 @@
+ ): Promise<ImageData> {
+   const pdf = await pdfjs.getDocument({
+     data,
++    // Workers cannot rely on document fonts. Rasterize embedded glyph
++    // outlines so music symbols don't become missing-character boxes.
++    disableFontFace: true,
+     // Constructed by pdf.js with `new`; see the factory above.
+     CanvasFactory: OffscreenCanvasFactory as never,
+   }).promise;
+@@ -125,40 +130,60 @@
  async function loadModels(onProgress: (msg: string, pct?: number) => void) {
    const urls = getModelUrls();
 
@@ -70,9 +81,11 @@
    onProgress("Creating inference sessions...", 0.95);
    await pipeline!.loadModels(segnetData, encoderData, decoderData);
    modelsLoaded = true;
-@@ -159,6 +147,34 @@
+   onProgress("Models loaded", 1);
  }
 
++let grandStaff = false;
++
  async function handle(type: string, data: any) {
 +  if (type === "read_engraved") {
 +    const pdf = await pdfjs.getDocument({
@@ -86,7 +99,10 @@
 +      for (let i = 1; i <= pdf.numPages; i++) {
 +        const page = await pdf.getPage(i);
 +        const { items: text } = await page.getTextContent({ disableNormalization: true });
-+        if (!text.some(t => "str" in t && t.str === "\ue19e")) break;
++        const symbols = new Set(text.map(t => "str" in t ? t.str : ""));
++        grandStaff ||= (symbols.has("&") && symbols.has("?") && symbols.has("œ")) ||
++          (symbols.has("\ue19e") && symbols.has("\ue19c"));
++        if (!text.some(t => "str" in t && (t.str === "\ue19e" || t.str === "œ"))) break;
 +        const list = await page.getOperatorList();
 +        const ops = list.fnArray.map((n, j) => [names[n], list.argsArray[j]]);
 +        pages.push({ text, ops });
@@ -105,7 +121,7 @@
    if (type === "init") {
      await loadOpenCV();
      pipeline = new Pipeline();
-@@ -180,12 +196,6 @@
+@@ -180,19 +205,20 @@
      const onProgress = (message: string) => post({ type: "progress", message });
 
      const image = await renderPdf(data.pdfData, onProgress);
@@ -115,6 +131,109 @@
 -      [preview]
 -    );
 -
-     const musicxml = await pipeline!.processImage(
-       new Uint8Array(image.data.buffer),
-       image.width,
+-    const musicxml = await pipeline!.processImage(
+-      new Uint8Array(image.data.buffer),
+-      image.width,
+-      image.height,
+-      { onProgress }
+-    );
+-    post({ type: "done", musicxml });
++    // Staff spacing varies by edition. Retry once at a different scale
++    // when the transformer lost too many of the detected noteheads.
++    const retryWidth = image.width * image.height > 20_000_000 ? 1536 : 2400;
++    for (const targetWidth of [1920, retryWidth]) {
++      if (targetWidth !== 1920) onProgress("checking the notes at a different resolution…");
++      const musicxml = await pipeline!.processImage(
++        new Uint8Array(image.data.buffer), image.width, image.height, { onProgress }, targetWidth
++      );
++      if (plausibleScore(musicxml, pipeline!.detectedHeads, grandStaff)) {
++        post({ type: "done", musicxml });
++        return;
++      }
++    }
++    throw new Error("too many uncertain notes - try a clearer PDF, MusicXML or MIDI");
+   }
+ }
+
+--- a/webapp/src/homr/pipeline.ts
++++ b/webapp/src/homr/pipeline.ts
+@@ -68,11 +68,14 @@
+     this.staff2score = new Staff2Score(this.encoderSession, this.decoderSession, this.config);
+   }
+
++  detectedHeads = 0;
++
+   async processImage(
+     imageData: Uint8Array,
+     width: number,
+     height: number,
+-    callbacks: PipelineCallbacks
++    callbacks: PipelineCallbacks,
++    targetWidth = 1920
+   ): Promise<string> {
+     if (!this.segnetSession || !this.staff2score) {
+       throw new Error("Models not loaded");
+@@ -97,7 +100,7 @@
+
+     // Resize
+     callbacks.onProgress("Resizing image...");
+-    image = resize_image(image);
++    image = resize_image(image, targetWidth);
+
+     // Preprocess (CLAHE)
+     callbacks.onProgress("Applying CLAHE...");
+@@ -256,6 +259,7 @@
+       }
+     }
+
++    this.detectedHeads = noteheadsWithStems.length;
+     return musicxml;
+   }
+ }
+--- a/webapp/src/homr/resize.ts
++++ b/webapp/src/homr/resize.ts
+@@ -4,10 +4,9 @@
+
+ export function calc_target_image_size(
+   width: number,
+-  height: number
++  height: number,
++  target_width = 1920
+ ): [number, number] {
+-  const target_width = 1920;
+-
+   if (width === target_width) {
+     return [width, height];
+   }
+@@ -19,10 +18,10 @@
+   return [tar_w, tar_h];
+ }
+
+-export function resize_image(imageArr: NDArray): NDArray {
++export function resize_image(imageArr: NDArray, targetWidth = 1920): NDArray {
+   const width = imageArr.cols;
+   const height = imageArr.rows;
+-  const [tar_w, tar_h] = calc_target_image_size(width, height);
++  const [tar_w, tar_h] = calc_target_image_size(width, height, targetWidth);
+   if (tar_w === width && tar_h === height) {
+     return imageArr;
+   }
+--- a/webapp/src/homr/music_xml_generator.ts
++++ b/webapp/src/homr/music_xml_generator.ts
+@@ -393,11 +393,11 @@
+       }
+     } else if (rhythm.startsWith("clef")) {
+       attributes = build_or_get_attributes(current_measure, last_attributes, true);
+-      for (const should_be_clef of group.symbols) {
+-        if (should_be_clef.rhythm.startsWith("clef")) {
+-          build_clef(should_be_clef, attributes);
+-        }
+-      }
++      // OSMD expects simultaneous clefs in staff order. A lower clef
++      // emitted first can appear as a spurious change after measure one.
++      const clefs = group.symbols.filter(s => s.rhythm.startsWith("clef"));
++      clefs.sort((a, b) => get_staff(a) - get_staff(b));
++      for (const clef of clefs) build_clef(clef, attributes);
+     } else if (rhythm.startsWith("keySignature")) {
+       attributes = build_or_get_attributes(current_measure, last_attributes);
+       build_key(symbol, attributes);
