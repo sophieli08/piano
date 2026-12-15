@@ -427,7 +427,7 @@ async function loadFile(file: File, options: {
     ui.status.textContent = `${song.notes.length} notes / ${song.bpm} bpm`;
     if (isMidi) ui.status.textContent += " / " + format;
     const currentUrl = new URL(location.href);
-    if (catalog && catalog.piece.source !== "BitMidi") currentUrl.searchParams.set("piece", catalog.piece.id);
+    if (catalog && libraryFinder.byId(catalog.piece.id)) currentUrl.searchParams.set("piece", catalog.piece.id);
     else currentUrl.searchParams.delete("piece");
     if (currentUrl.href !== location.href) history.replaceState(history.state, "", currentUrl);
     source.hidden = !catalog;
@@ -575,6 +575,11 @@ const libraryFinder = finder(ui.songs, openPiece);
 ui.songs.addEventListener("click", (event) => {
   const choice = (event.target as HTMLElement).closest<HTMLButtonElement>("#collections button");
   if (!choice) return;
+  if (choice.dataset.piece) {
+    const piece = libraryFinder.byId(choice.dataset.piece);
+    if (piece) void openPiece(piece);
+    return;
+  }
   dismissSongs();
   void openSong(choice.dataset);
 });

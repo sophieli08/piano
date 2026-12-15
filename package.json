@@ -13,7 +13,9 @@
   "dependencies": {
     "@tonejs/midi": "^2.0.28",
     "@vercel/blob": "^2.9.0",
+    "midi-file": "^1.2.4",
     "opensheetmusicdisplay": "^3.0.0",
+    "protobufjs": "^8.8.1",
     "tone": "^15.1.22"
   },
   "devDependencies": {

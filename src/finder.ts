@@ -1,5 +1,5 @@
 import scores from "./scores.json";
-import { findPieces, searchMidi, type Piece } from "./search";
+import { featured, findPieces, searchOnline, type Piece } from "./search";
 
 const home: Piece[] = [
   { id: "liszt", title: "Liebestraum No. 3", composer: "Franz Liszt" },
@@ -23,7 +23,7 @@ export function finder(menu: HTMLDetailsElement, open: (piece: Piece) => void) {
       const byline = document.createElement("span");
       const format = document.createElement("small");
       text.textContent = piece.title;
-      byline.textContent = [piece.composer, piece.source].filter(Boolean).join(" / ");
+      byline.textContent = [piece.composer, piece.source, piece.detail].filter(Boolean).join(" / ");
       text.append(byline);
       format.textContent = piece.sheet ? "sheet" : "MIDI → sheet";
       button.append(text, format);
@@ -40,42 +40,53 @@ export function finder(menu: HTMLDetailsElement, open: (piece: Piece) => void) {
     list.replaceChildren();
     panel.scrollTop = 0;
     if (!query) return;
-    const matches = findPieces([...home, ...scores], query);
+    const matches = findPieces([...home, ...featured, ...scores], query);
     const message = document.createElement("p");
     message.setAttribute("role", "status");
     message.textContent = matches.length ? matches.length + (matches.length === 1 ? " result" : " results") :
-      "no scores found / try fewer words";
+      "no matches in the library";
     list.append(message);
-    show(matches);
     const more = document.createElement("button");
-    more.textContent = "search BitMidi for more music";
+    more.textContent = "search online for free music";
     more.className = "search-more";
     more.onclick = async () => {
       const request = lookup = new AbortController();
       more.disabled = true;
-      more.textContent = "searching BitMidi…";
+      more.textContent = "searching Online Sequencer + BitMidi…";
       try {
-        const tracks = await searchMidi(query, request.signal);
+        const { tracks, unavailable } = await searchOnline(query, request.signal);
         if (request.signal.aborted) return;
-        if (tracks.length) {
-          more.remove();
-          message.textContent = matches.length + tracks.length + " results";
-          show(tracks);
-          if (!matches.length) list.querySelector("button")?.focus();
-        } else more.textContent = "no more matches on BitMidi";
+        const seen = new Set(matches.map(piece => piece.id));
+        const additions = tracks.filter(piece => {
+          if (seen.has(piece.id)) return false;
+          seen.add(piece.id);
+          return true;
+        });
+        list.replaceChildren(message);
+        message.textContent = additions.length
+          ? "community arrangements / sheet generated from MIDI"
+          : "no additional matches / try just the title";
+        if (unavailable.length) {
+          more.disabled = false;
+          more.textContent = unavailable.join(" + ") + " unavailable / retry";
+          list.append(more);
+          if (unavailable.length === 2) message.textContent = "online search failed";
+        }
+        show([...matches, ...additions]);
       } catch {
         if (request.signal.aborted) return;
         more.disabled = false;
-        more.textContent = "BitMidi unavailable / retry";
+        more.textContent = "search unavailable / retry";
       }
     };
-    list.append(more);
+    if (query.length >= 2 && query.length <= 100) list.append(more);
+    show(matches);
   }
   input.oninput = render;
   input.onkeydown = event => {
     if (event.key === "Enter") {
       event.preventDefault();
-      list.querySelector<HTMLButtonElement>("button:not(.search-more)")?.click();
+      (list.querySelector<HTMLButtonElement>("button:not(.search-more)") ?? list.querySelector("button"))?.click();
     }
   };
   menu.addEventListener("toggle", () => {
@@ -88,7 +99,7 @@ export function finder(menu: HTMLDetailsElement, open: (piece: Piece) => void) {
     }
   });
   return {
-    byId: (id: string) => scores.find(s => s.id === id),
+    byId: (id: string) => featured.find(s => s.id === id) ?? scores.find(s => s.id === id),
     suggest(query: string) {
       menu.open = true;
       input.value = query;
