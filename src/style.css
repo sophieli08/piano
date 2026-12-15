@@ -72,6 +72,7 @@ summary::-webkit-details-marker { display: none; }
 }
 #find-piece::placeholder { color: var(--muted); }
 #results button { justify-content: space-between; line-height: 1.2; color: #425d9d; }
+#results small { white-space: nowrap; }
 #results span span { display: block; color: var(--muted); font-size: 14px; margin-top: 3px; }
 #results .search-more { font-style: italic; background: #f6f5ff; margin-top: 5px; }
 .song-panel button:focus-visible { outline-offset: -2px; }

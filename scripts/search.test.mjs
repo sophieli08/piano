@@ -44,3 +44,12 @@ test("a missing MIDI leaves the sheet usable and HTML is never opened as a score
   mock.mock.mockImplementation(async () => new Response("<html>missing</html>"));
   await assert.rejects(downloadPiece(ballade, signal), /unavailable/);
 });
+
+test("the PianoBit Für Elise result has a local score and its original MIDI", () => {
+  const piece = findPieces(scores, "Fur Elise").find(p => p.id === "beethoven_fur_elise");
+  const { score, performance } = locationFor(piece);
+  assert.equal(piece.sheet, true);
+  assert.equal(score, "/piano/songs/fur-elise.mxl");
+  assert.equal(readFileSync(score.replace("/piano/", "public/")).readUInt32BE(0), 0x504b0304);
+  assert.match(performance, /beethoven_fur_elise\.mid$/);
+});

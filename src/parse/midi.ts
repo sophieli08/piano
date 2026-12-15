@@ -19,7 +19,8 @@ export function midiSong(midi: Midi, name: string, notation = false): Song {
     for (const n of track.notes) {
       const off = n.ticks + n.durationTicks;
       const damp = notation ? off : release(off);
-      const hand: Hand = tracks.length > 1 ? (i === 0 ? "right" : "left") : n.midi >= 60 ? "right" : "left";
+      // Only a two-track piano arrangement reliably separates the hands.
+      const hand: Hand = tracks.length === 2 ? (i === 0 ? "right" : "left") : n.midi >= 60 ? "right" : "left";
       notes.push({
         midi: n.midi,
         start: notation ? n.ticks / ppq : n.time * bpm / 60,
@@ -52,10 +53,14 @@ export async function pairPerformance(score: Song, file: File) {
   // Small ornament and articulation differences are common. This is a
   // synchronization test only, never a claim of note-for-note agreement.
   if (match.ratio < 0.98 || Math.abs(score.length - printed.length) > 4) return;
-  const song = midiSong(midi, file.name);
   const offset = printed.notes[0].start - score.notes[0].start;
+  return midiTimeline(midi, file.name, score, beat => beat + offset);
+}
+
+export function midiTimeline(midi: Midi, name: string, score: Song, originalBeat: (beat: number) => number) {
+  const song = midiSong(midi, name);
   const toTime = (beat: number) => Math.min(song.length, midi.header.ticksToSeconds(
-    Math.max(0, beat + offset) * midi.header.ppq) * song.bpm / 60);
+    Math.max(0, originalBeat(beat)) * midi.header.ppq) * song.bpm / 60);
   song.cursorBeats = score.cursorBeats?.map(toTime);
   return { song, toTime };
 }

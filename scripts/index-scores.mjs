@@ -15,7 +15,7 @@ for (const card of bit.split('class="card-title">').slice(1)) {
   const [, id, title] = card.match(/^<a href="\/song\/([\w-]+)">([^<]+)<\/a>/);
   const composer = card.match(/class="card-composer">([^<]+)</)[1];
   if (!card.includes('href="/songs/midi/' + id + '.mid"')) throw new Error(id);
-  const sheet = card.includes('href="/songs/xml/' + id + '.mxl"');
+  const sheet = id === "beethoven_fur_elise" || card.includes('href="/songs/xml/' + id + '.mxl"');
   pieces.push({ source: "PianoBit", id, title, composer, sheet });
 }
 const authors = new Map(pieces.map(p => [p.composer.split(" ").at(-1), p.composer]));

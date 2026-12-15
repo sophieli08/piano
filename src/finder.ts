@@ -25,7 +25,7 @@ export function finder(menu: HTMLDetailsElement, open: (piece: Piece) => void) {
       text.textContent = piece.title;
       byline.textContent = [piece.composer, piece.source].filter(Boolean).join(" / ");
       text.append(byline);
-      format.textContent = piece.sheet ? "sheet" : "MIDI";
+      format.textContent = piece.sheet ? "sheet" : "MIDI → sheet";
       button.append(text, format);
       button.onclick = () => open(piece);
       list.append(button);

@@ -15,7 +15,11 @@ Built with Vite + TypeScript, [Tone.js](https://tonejs.github.io) (audio, Salama
 
 Choose **find music** and enter a title, composer or opus number. Try [Chopin Ballade No. 2, Op. 38](https://www.sophieli.dev/piano?piece=chopin_ballade_2). The search runs locally against built-in pieces and a catalog from [PianoBit](https://pianobit.app/library) and [Piano Soloist](https://pianosoloist.app/songs). Selecting an edition fetches the music from its publisher. Choosing **search BitMidi for more music** sends the search terms to BitMidi for additional MIDI-only results.
 
-Sheet results open as MusicXML. For editions with companion MIDI, the app checks pitch and onset alignment before using that performance for playback, scrolling and seeking. At least 98% of note starts must agree and the lengths must be within four beats. Ornaments may still differ. The app otherwise plays the notation. MIDI-only results play without printed music. Catalog search results can be revisited via their URLs. Refresh the index with `node scripts/index-scores.mjs`.
+Sheet results open as MusicXML. For editions with companion MIDI, the app checks pitch and onset alignment before using that performance for playback, scrolling and seeking. At least 98% of note starts must agree and the lengths must be within four beats. Ornaments may still differ. The app otherwise plays the notation. [Für Elise](https://www.sophieli.dev/piano?piece=beethoven_fur_elise) pairs the bundled [Noctave score](https://noctavepiano.com/en/sheet-music/beethoven-lettre-a-elise/) (CC0, based on the Mutopia edition) with PianoBit playback.
+
+For MIDI uploads and search results without a score, the browser generates a two-staff reading aid. Rhythms are rounded to 32nd notes with one voice per hand. Hand assignments, spelling, meter and durations can be approximate. Playback follows the original MIDI timing and pedal data. Very large files may play without a score.
+
+Catalog search results can be revisited via their URLs. Refresh the index with `node scripts/index-scores.mjs`.
 
 Oversized scans offer **find a free edition** with a local search suggestion from the filename. The optical reader budgets 40 million pixels across all pages and skips scans whose combined image would exceed that budget at the model's working width.
 

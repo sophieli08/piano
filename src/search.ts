@@ -45,6 +45,9 @@ const midi = "https://bitmidi.com";
 
 export function locationFor(piece: Piece) {
   const { source, id, sheet } = piece;
+  if (id === "beethoven_fur_elise")
+    return { page: bit + "/song/" + id, score: "/piano/songs/fur-elise.mxl",
+      performance: bit + "/songs/midi/" + id + ".mid" };
   if (source === "Piano Soloist")
     return { page: solo + "/songs/" + id, score: solo + "/library/" + id + ".mxl" };
   if (source === "PianoBit")

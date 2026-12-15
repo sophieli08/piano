@@ -47,7 +47,7 @@
 {"source":"PianoBit","id":"bach_invention_4","title":"Two-Part Invention No. 4 in D Minor","composer":"Johann Sebastian Bach","sheet":false},
 {"source":"PianoBit","id":"bach_invention_9","title":"Two-Part Invention No. 9 in F Minor","composer":"Johann Sebastian Bach","sheet":false},
 {"source":"PianoBit","id":"bach_invention_15","title":"Two-Part Invention No. 15 in B Minor","composer":"Johann Sebastian Bach","sheet":false},
-{"source":"PianoBit","id":"beethoven_fur_elise","title":"Für Elise (Bagatelle No. 25 in A Minor)","composer":"Ludwig van Beethoven","sheet":false},
+{"source":"PianoBit","id":"beethoven_fur_elise","title":"Für Elise (Bagatelle No. 25 in A Minor)","composer":"Ludwig van Beethoven","sheet":true},
 {"source":"PianoBit","id":"beethoven_pathetique_2","title":"Pathétique Sonata - 2nd Mvt (Adagio Cantabile)","composer":"Ludwig van Beethoven","sheet":false},
 {"source":"PianoBit","id":"chopin_prelude_a_major","title":"Prelude in A Major, Op. 28 No. 7","composer":"Frédéric Chopin","sheet":false},
 {"source":"PianoBit","id":"chopin_prelude_e_minor","title":"Prelude in E Minor, Op. 28 No. 4","composer":"Frédéric Chopin","sheet":false},

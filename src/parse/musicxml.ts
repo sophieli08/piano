@@ -1,5 +1,8 @@
 import { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 import type { Note } from "opensheetmusicdisplay";
+import { Midi } from "@tonejs/midi";
+import { midiSong, midiTimeline, pairPerformance } from "./midi";
+import { notation } from "./notation";
 import type { Hand, NoteEvent, Song } from "../types";
 
 /**
@@ -22,6 +25,15 @@ export async function parseMusicXml(file: File, container: HTMLElement) {
     cursorsOptions: [{ type: 0, color: "#9aa6ff", alpha: 0.48, follow: true }],
     autoBeam: true, // beam eighths together when a file leaves beams out
   });
+  try {
+    return await readScore(osmd, file, container);
+  } catch (error) {
+    osmd.dispose();
+    throw error;
+  }
+}
+
+async function readScore(osmd: OpenSheetMusicDisplay, file: File, container: HTMLElement) {
   // OSMD reads .mxl (zipped) from a Blob and plain XML from a string.
   const isZip = /\.mxl$/i.test(file.name);
   const text = isZip ? "" : await file.text();
@@ -96,4 +108,25 @@ function toEvent(note: Note, beat: number): NoteEvent | undefined {
   const staffIndex = staff.ParentInstrument.Staves.indexOf(staff);
   const hand: Hand = staffIndex >= 1 ? "left" : "right";
   return { midi: note.halfTone + 12, start: beat, duration, velocity: 0.7, hand };
+}
+
+// Keep the original performance playable even when a score is too large to draw.
+export async function renderScore(file: File, container: HTMLElement, signal: AbortSignal, audio?: File) {
+  if (!/\.midi?$/i.test(file.name)) {
+    const result = await parseMusicXml(file, container);
+    const performance = audio && await pairPerformance(result.song, audio).catch(() => undefined);
+    return { result, song: performance?.song ?? result.song, toTime: performance?.toTime, generated: false };
+  }
+
+  const midi = new Midi(await file.arrayBuffer());
+  signal.throwIfAborted();
+  try {
+    const { xml, originalBeat } = notation(midiSong(midi, file.name, true).notes, midi.header);
+    const result = await parseMusicXml(new File([xml], "notation.musicxml"), container);
+    return { result, generated: true, ...midiTimeline(midi, file.name, result.song, originalBeat) };
+  } catch (error) {
+    signal.throwIfAborted();
+    console.warn("Could not generate sheet music", error);
+    return { song: midiSong(midi, file.name), result: undefined, toTime: undefined, generated: false };
+  }
 }

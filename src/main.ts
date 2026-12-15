@@ -6,7 +6,6 @@ import { type SavedSong, forgetSong, getSong, listSongs, saveSong } from "./libr
 import { noteName } from "./noteNames";
 import { finder } from "./finder";
 import { downloadPiece, scanHint, type Piece } from "./search";
-import { pairPerformance, parseMidi } from "./parse/midi";
 import { PDF_READER_VERSION } from "./parse/pdf";
 import { sharedList, sharedFile, unlockPublishing, publish, removeShared } from "./shared";
 import { renderEdition, pdfHash, publisherScore } from "./parse/edition";
@@ -333,7 +332,8 @@ async function loadFile(file: File, options: {
 } = {}) {
   const { save, saved, request = beginLoad() } = options;
   const catalog = options.catalog;
-  let paired = false;
+  let format = "sheet playback";
+  let isMidi = false;
   const libraryName = saved?.name ?? file.name;
   const pdfUpload = isPdf(file) || !!saved?.pdfHash || /\.pdf$/i.test(libraryName);
   practice.stop();
@@ -357,25 +357,29 @@ async function loadFile(file: File, options: {
       const result = renderEdition(pdf.edition.pages, pdf.edition.midi, scoreContainer, ui.sheet, seekPrinted);
       nextSong = result.song;
       nextCursor = result.cursor;
-    } else if (/\.midi?$/i.test(playable.name)) {
-      nextSong = await parseMidi(playable);
     } else {
       // OSMD is ~1.3 MB, so it's only fetched once someone opens sheet music.
-      const [{ parseMusicXml }, { SheetCursor }] = await Promise.all([import("./parse/musicxml"), import("./sheet")]);
+      const [{ renderScore }, { SheetCursor }] = await Promise.all([import("./parse/musicxml"), import("./sheet")]);
       request.signal.throwIfAborted();
       ui.sheet.hidden = false;
       scoreContainer = document.createElement("div");
       ui.sheet.append(scoreContainer);
-      const result = await parseMusicXml(playable, scoreContainer);
-      const performance = catalog?.audio && await pairPerformance(result.song, catalog.audio).catch(() => undefined);
-      paired = !!performance;
-      nextSong = performance?.song ?? result.song;
-      nextCursor = new SheetCursor(ui.sheet, result.osmd, result.noteBeats,
-        beats => seekPrinted(performance ? beats.map(performance.toTime) : beats));
+      const { result, song, toTime, generated } = await renderScore(playable, scoreContainer, request.signal, catalog?.audio);
+      nextSong = song;
+      isMidi = generated || !result;
+      if (result) {
+        if (toTime) format = generated ? "sheet estimated from MIDI" : "MIDI playback";
+        nextCursor = new SheetCursor(ui.sheet, result.osmd, result.noteBeats,
+          beats => seekPrinted(toTime ? beats.map(toTime) : beats));
+      } else {
+        format = "MIDI / sheet unavailable";
+        scoreContainer.remove();
+        scoreContainer = undefined;
+      }
     }
     request.signal.throwIfAborted();
     if (!nextSong.notes.length) throw new Error("no notes found");
-    const checkUpload = !pdf?.edition && (pdfUpload || (!!nextCursor && !!(save || saved)));
+    const checkUpload = !isMidi && !pdf?.edition && (pdfUpload || (!!nextCursor && !!(save || saved)));
     const reference = pdf?.reference ?? savedReference(saved);
     if (pdf && !pdf.edition) nextSong.title = libraryName.replace(/\.pdf$/i, "");
     const previous = pdf?.library.find(s => s.pdfHash === pdf.hash && s.name === libraryName);
@@ -421,6 +425,7 @@ async function loadFile(file: File, options: {
     document.querySelector<HTMLElement>(".hands")!.hidden = false;
     ui.sheet.scrollTo(0, 0);
     ui.status.textContent = `${song.notes.length} notes / ${song.bpm} bpm`;
+    if (isMidi) ui.status.textContent += " / " + format;
     const currentUrl = new URL(location.href);
     if (catalog && catalog.piece.source !== "BitMidi") currentUrl.searchParams.set("piece", catalog.piece.id);
     else currentUrl.searchParams.delete("piece");
@@ -429,7 +434,6 @@ async function loadFile(file: File, options: {
     if (catalog) {
       source.href = catalog.page;
       source.textContent = catalog.piece.source + " ↗";
-      const format = paired ? "MIDI playback" : nextCursor ? "sheet playback" : "MIDI only";
       ui.status.textContent = [catalog.piece.composer, format, song.notes.length + " notes"].filter(Boolean).join(" / ");
     }
     if (save && !record) ui.status.textContent += " / couldn’t save in this browser";
