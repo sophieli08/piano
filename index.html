@@ -16,7 +16,21 @@
     <a class="home" href="https://www.sophieli.dev/" target="_blank" rel="noopener" aria-label="Sophie Li, home">
       <img src="https://www.sophieli.dev/assets/name.png" alt="" width="746" height="240">
     </a>
-    <h1>piano ♪</h1>
+    <h1 aria-label="piano">
+      <svg viewBox="225 418 1417 588" aria-hidden="true">
+        <defs>
+          <!-- Map the two inks to the signature's #91afe7 and #d0d6fe, keeping the paper white. -->
+          <filter id="piano-ink" color-interpolation-filters="sRGB">
+            <feColorMatrix type="matrix" values="
+              .84615 -.71047 0 0 .86432
+              .61538 -.42201 0 0 .80663
+              .18462 -.28355 0 0 1.09893
+              0       0      0 1 0"/>
+          </filter>
+        </defs>
+        <image href="%BASE_URL%piano-lettering.png" width="1818" height="1270" filter="url(#piano-ink)"/>
+      </svg>
+    </h1>
     <div class="load">
       <label class="btn file" title="Upload a PDF, MusicXML or MIDI. We look for a matching MIDI automatically.">
         <input id="file" type="file" multiple accept=".pdf,application/pdf,.mid,.midi,.musicxml,.xml,.mxl,.pianokey" aria-label="Upload sheet music">
