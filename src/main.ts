@@ -13,7 +13,7 @@ import { importPdf, isPdf } from "./parse/importPdf";
 import { checkMidi, compareMidi, describeMatch, savedReference } from "./parse/references";
 import { Player } from "./player";
 import { SheetCursor } from "./sheet";
-import { MicPractice } from "./practice";
+import { Practice } from "./practice";
 import type { Hand, Song } from "./types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -55,17 +55,22 @@ const keyboard = new Keyboard(
 );
 
 function userDown(midi: number) {
-  if (practice.active) return;
+  if (practice.listening) return;
   unlockAudio();
   keyboard.press(midi, "you");
   noteOn(midi);
+  practice.press(midi);
 }
 function userUp(midi: number) {
   keyboard.release(midi, "you");
   noteOff(midi);
 }
 
-const keys = new ComputerKeys(userDown, userUp, () => fitKeyboard());
+const keys = new ComputerKeys(userDown, userUp, midi => {
+  fitKeyboard();
+  reveal(midi);
+  practice.refresh();
+});
 
 // ---- song playback ----
 let song: Song | undefined;
@@ -90,16 +95,33 @@ const player = new Player(sampler, {
   stopped: () => setPlaying(false),
 });
 
-const practiceButton = $<HTMLButtonElement>("practice");
-const practice = new MicPractice(practiceButton, $("practice-feedback"), beat => player.seek(beat));
-practiceButton.addEventListener("click", () => {
-  if (practice.active) return practice.stop();
+const practiceButton = $("practice");
+const lessonMenu = practiceButton.closest("details")!;
+const practice = new Practice(practiceButton, $("practice-feedback"), beat => player.seek(beat), notes => {
+  for (const key of ui.keyboard.querySelectorAll<HTMLElement>("[data-target]")) delete key.dataset.target;
+  for (const [midi, hand] of notes) {
+    const key = pianoKey(midi);
+    if (key) key.dataset.target = hand;
+  }
+  if (notes.size) reveal(Math.min(...notes.keys()));
+}, () => keys.hints());
+
+practiceButton.addEventListener("click", event => {
+  if (practice.active) {
+    event.preventDefault();
+    practice.stop();
+  }
+});
+function learn(mode: "keys" | "mic") {
   if (!song) return;
+  lessonMenu.open = false;
   player.pause();
   setPlaying(false);
-  const notes = song.notes.filter(note => player.sound[note.hand]);
-  void practice.start(notes, player.position >= song.length ? 0 : player.position);
-});
+  const hand = lessonMenu.querySelector<HTMLInputElement>("input:checked")!.value as Hand | "both";
+  void practice.start(song.notes, player.position >= song.length ? 0 : player.position, hand, mode);
+}
+$("practice-keys").addEventListener("click", () => learn("keys"));
+$("practice-mic").addEventListener("click", () => learn("mic"));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && practice.active) practice.stop();
 });
@@ -118,14 +140,48 @@ function showNow() {
   ui.now.innerHTML = [l && `<span class="left">${l}</span>`, r && `<span class="right">${r}</span>`].filter(Boolean).join("  /  ");
 }
 
-// The keyboard is always the full 88 keys; this just moves the letter hints with the octave.
+const scroller = ui.keyboard.parentElement!;
+const pianoKey = (midi: number) => ui.keyboard.querySelector<HTMLElement>('[data-midi="' + midi + '"]');
+function reveal(midi: number) {
+  const key = pianoKey(midi);
+  if (!key) return;
+  const x = key.offsetLeft;
+  if (x < scroller.scrollLeft || x + key.offsetWidth > scroller.scrollLeft + scroller.clientWidth) {
+    scroller.scrollTo({ left: x - scroller.clientWidth / 2, behavior: "instant" });
+  }
+}
+
+const base = $<HTMLInputElement>("base");
+const mapping = base.closest("details")!;
+const baseDown = $<HTMLButtonElement>("base-down");
+const baseUp = $<HTMLButtonElement>("base-up");
 function fitKeyboard() {
   keyboard.setHints(keys.hints());
-  ui.octave.textContent = noteName(keys.octaveBase);
+  const name = noteName(keys.octaveBase);
+  ui.octave.textContent = name;
+  $("base-label").textContent = name;
+  base.valueAsNumber = keys.octaveBase;
+  base.setAttribute("aria-valuetext", name);
+  baseDown.disabled = base.value === base.min;
+  baseUp.disabled = base.value === base.max;
+  paintRange(base);
 }
 fitKeyboard();
+base.addEventListener("input", () => keys.setBase(base.valueAsNumber));
+baseDown.addEventListener("click", () => keys.setBase(keys.octaveBase - 1));
+baseUp.addEventListener("click", () => keys.setBase(keys.octaveBase + 1));
+$("base-reset").addEventListener("click", () => keys.setBase(60));
+ui.keyboard.addEventListener("pointerdown", event => {
+  if (!mapping.open) return;
+  const key = (event.target as HTMLElement).closest<HTMLElement>(".key");
+  if (!key) return;
+  event.stopImmediatePropagation();
+  event.preventDefault();
+  mapping.open = false;
+  keys.setBase(Number(key.dataset.midi));
+}, true);
+
 // Keys capture drags for glissandos. Provide a separate way to pan by octave.
-const scroller = ui.keyboard.parentElement!;
 const lower = $<HTMLButtonElement>("lower");
 const higher = $<HTMLButtonElement>("higher");
 const whites = [...ui.keyboard.querySelectorAll<HTMLElement>(".white")];

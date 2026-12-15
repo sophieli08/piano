@@ -68,6 +68,8 @@
               <button type="button" data-demo="mia-and-sebastians-theme.musicxml">mia + sebastian’s theme</button>
               <button type="button" data-demo="liszt">liebestraum no. 3 <small>mfiles</small></button>
               <button type="button" data-piece="os-4315430">cornfield chase <small>MIDI → sheet</small></button>
+              <button type="button" data-piece="os-5489854">bags <small>clairo</small></button>
+              <button type="button" data-piece="os-4352388">honeymoon avenue <small>ariana grande / intro only</small></button>
               <button type="button" data-piece="cigarette-smoke-chords">cigarette smoke <small>chorus chords only</small></button>
               <button type="button" data-demo="ode-to-joy.musicxml">ode to joy</button>
               <button type="button" data-demo="ode-to-joy.mid">ode to joy <small>MIDI</small></button>
@@ -147,10 +149,19 @@
               <button id="loopClear" class="btn" type="button" disabled>clear</button>
             </div>
           </details>
-          <button id="practice" title="practice with mic" class="btn" type="button" aria-pressed="false" aria-describedby="practice-feedback">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 1 0 14 0m-7 7v4m-3 0h6"/></svg>
-            <span>practice<span class="mic-label"> with mic</span></span><span>stop<span class="mic-label"> listening</span></span>
-          </button>
+          <details class="lesson">
+            <summary id="practice" class="btn" aria-describedby="practice-feedback">learn</summary>
+            <div class="panel">
+              <p>play the highlighted notes to advance</p>
+              <div role="radiogroup" aria-label="hand to practice">
+                <label><input type="radio" name="hand" value="left">left</label>
+                <label><input type="radio" name="hand" value="right" checked>right</label>
+                <label><input type="radio" name="hand" value="both">both</label>
+              </div>
+              <button id="practice-keys" class="btn" type="button">keyboard + touch</button>
+              <button id="practice-mic" class="btn" type="button">microphone</button>
+            </div>
+          </details>
         </div>
       </section>
     </section>
@@ -162,6 +173,18 @@
             <label><input id="showNames" type="checkbox" checked> note names</label>
             <label><input id="showHints" type="checkbox" checked> keyboard letters</label>
             <label><input id="swing" type="checkbox"> swing</label>
+          </div>
+        </details>
+        <details class="mapping">
+          <summary class="btn" title="choose the starting note for A">A = <span id="base-label">C4</span></summary>
+          <div class="panel">
+            <p>tap any piano key to set A</p>
+            <div>
+              <button class="btn" id="base-down" aria-label="one semitone lower">-</button>
+              <input type="range" min="21" max="108" id="base" aria-label="starting note" value="60">
+              <button class="btn" id="base-up" aria-label="one semitone higher">+</button>
+            </div>
+            <button class="btn" id="base-reset">reset to C4</button>
           </div>
         </details>
         <div class="now" aria-live="off"><span id="now"></span></div>
@@ -179,8 +202,8 @@
       <details class="shortcuts">
         <summary class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1m4 0h.1m4 0h.1m4 0h.1M6 12h.1m4 0h.1m4 0h.1m4 0h.1M9 15h6"/></svg>keyboard shortcuts</summary>
         <div class="panel">
-          <p>white keys <kbd>A S D F G H J K L ;</kbd></p>
-          <p>black keys <kbd>W E T Y U O P</kbd></p>
+          <p>notes <kbd>A W S E D F T G Y H U J K O L P ;</kbd></p>
+          <p>semitone <kbd>[ / ]</kbd></p>
           <p>octave (<span id="octave">C4</span>) <kbd>Z / X</kbd></p>
           <p>play / pause <kbd>space</kbd></p>
         </div>

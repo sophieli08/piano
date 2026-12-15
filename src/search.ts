@@ -12,6 +12,10 @@ export interface Piece {
 export const featured: Piece[] = [
   { id: "os-4315430", title: "Cornfield Chase (Interstellar)", composer: "Hans Zimmer",
     source: "Online Sequencer", detail: "by Yummers / 2:08", sheet: false },
+  { id: "os-5489854", title: "Bags", composer: "Clairo",
+    source: "Online Sequencer", detail: "by kyky_023 / 4:16", sheet: false },
+  { id: "os-4352388", title: "Honeymoon Avenue (intro only)", composer: "Ariana Grande",
+    source: "Online Sequencer", detail: "by Buzzy / 0:17", sheet: false },
   { id: "cigarette-smoke-chords", title: "Cigarette Smoke (chorus chords only)", composer: "Olivia Rodrigo",
     source: "piano tutorial", detail: "8-bar practice exercise", sheet: true },
 ];
@@ -30,7 +34,7 @@ export function scanHint(name: string) {
 // All terms must be present. Keep number matches exact so Op. 38 never
 // becomes Op. 380 and a search for No. 2 does not bring back No. 20.
 export function findPieces(entries: Piece[], query: string) {
-  const terms = words(query);
+  const terms = words(query.replace(/\s+by\s+/gi, " "));
   if (!terms.length) return [];
   return entries.flatMap(piece => {
     const title = words(piece.title);

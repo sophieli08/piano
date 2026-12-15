@@ -1,30 +1,12 @@
 import { noteName } from "./noteNames";
 import type { NoteEvent } from "./types";
-
-interface Step {
-  beat: number;
-  notes: number[];
-}
-
-function scoreSteps(notes: NoteEvent[], start: number): Step[] {
-  const steps: Step[] = [];
-  for (const note of notes) {
-    if (note.start < start - 0.025) continue;
-    const last = steps.at(-1);
-    if (last && note.start - last.beat <= 0.025) {
-      if (!last.notes.includes(note.midi)) last.notes.push(note.midi);
-    } else {
-      steps.push({ beat: note.start, notes: [note.midi] });
-    }
-  }
-  return steps;
-}
+import { Lesson, type Hands, type Step } from "./steps";
 
 // Interpolate spectral peaks between FFT bins, then screen out piano overtones.
 function pitches(spectrum: Float32Array, binHz: number, expected: number[]): number[] {
   let loudest = -Infinity;
   for (const db of spectrum) loudest = Math.max(loudest, db);
-  const floor = Math.max(-70, loudest - 27);
+  const floor = Math.max(-70, loudest - 21);
   const peaks: { midi: number; hz: number; db: number }[] = [];
   for (let i = Math.max(2, Math.floor(26 / binHz)); i * binHz < 4250 && i + 1 < spectrum.length; i++) {
     const db = spectrum[i], left = spectrum[i - 1], right = spectrum[i + 1];
@@ -35,41 +17,87 @@ function pitches(spectrum: Float32Array, binHz: number, expected: number[]): num
     if (midi < 21 || midi > 108 || Math.abs(midi - pitch) > 0.45) continue;
     const overtone = peaks.some(lower => {
       const multiple = Math.round(hz / lower.hz);
-      return multiple >= 2 && multiple <= 12 && db < lower.db + (expected.includes(midi) ? 3 : 14) &&
-        Math.abs(1200 * Math.log2(hz / (multiple * lower.hz))) < 45;
+      return multiple >= 2 && multiple <= 24 && db < lower.db + (expected.includes(midi) ? 3 : 22) &&
+        Math.abs(1200 * Math.log2(hz / (multiple * lower.hz))) < (multiple <= 4 ? 42 : 60);
     });
     if (!overtone) peaks.push({ midi, hz, db });
   }
   return peaks.map(p => p.midi);
 }
 
-export class MicPractice {
+export class Practice {
   private session?: AbortController;
+  private lesson?: Lesson;
+  private mode: "keys" | "mic" = "keys";
 
   constructor(
-    private button: HTMLButtonElement,
+    private button: HTMLElement,
     private feedback: HTMLElement,
     private seek: (beat: number) => void,
+    private highlight: (notes: Step["notes"]) => void,
+    private hints: () => Map<number, string>,
   ) {}
 
   get active() { return !!this.session; }
+  get listening() { return this.active && this.mode === "mic"; }
 
   stop(message = "") {
     this.session?.abort();
     this.session = undefined;
-    this.button.setAttribute("aria-pressed", "false");
+    this.lesson = undefined;
+    this.highlight(new Map());
+    this.button.removeAttribute("data-active");
+    this.button.textContent = "learn";
     this.feedback.textContent = message;
     this.feedback.hidden = !message;
   }
 
-  async start(notes: NoteEvent[], start: number) {
+  refresh(heard = "") {
+    const lesson = this.lesson;
+    if (!lesson?.current) return;
+    const hints = this.listening ? undefined : this.hints();
+    const target = [...lesson.remaining().keys()].map(m => {
+      const key = hints?.get(m);
+      return noteName(m) + (key ? " [" + key + "]" : "");
+    }).join(" + ");
+    const hand = lesson.hands === "both" ? "both hands" : lesson.hands + " hand";
+    const message = hand + " / " + lesson.position + " of " + lesson.steps.length + " matched / play " + target +
+      (heard ? " / heard " + heard : "");
+    if (this.feedback.textContent !== message) this.feedback.textContent = message;
+  }
+
+  private showStep(lesson: Lesson) {
+    if (!lesson.current) return this.stop("finished / " + lesson.steps.length + " matched");
+    this.seek(lesson.current.beat);
+    this.highlight(lesson.current.notes);
+    this.refresh();
+  }
+
+  press(midi: number) {
+    const lesson = this.lesson;
+    if (!lesson || this.listening) return;
+    if (lesson.press(midi)) {
+      lesson.advance();
+      this.showStep(lesson);
+    } else {
+      this.highlight(lesson.remaining());
+      this.refresh(noteName(midi));
+    }
+  }
+
+  async start(notes: NoteEvent[], start: number, hands: Hands, mode: "keys" | "mic") {
     this.stop();
-    const steps = scoreSteps(notes, start);
-    if (!steps.length) return this.stop("no notes ahead for the selected hands");
+    const lesson = new Lesson(notes, start, hands);
+    if (!lesson.current) return this.stop("no notes ahead for this hand. rewind or choose another hand.");
     const session = new AbortController();
     this.session = session;
-    this.button.setAttribute("aria-pressed", "true");
+    this.mode = mode;
+    this.lesson = lesson;
+    this.button.setAttribute("data-active", "");
+    this.button.textContent = "stop";
     this.feedback.hidden = false;
+    this.showStep(lesson);
+    if (mode === "keys") return;
     this.feedback.textContent = "waiting for microphone access…";
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("microphone access is unavailable in this browser");
@@ -85,14 +113,14 @@ export class MicPractice {
       session.signal.addEventListener("abort", release, { once: true });
       stream.getAudioTracks()[0].addEventListener("ended", () => this.stop("microphone disconnected"), { signal: session.signal });
       const analyser = audio.createAnalyser();
-      analyser.fftSize = 4096;
+      analyser.fftSize = hands === "both" ? 8192 : 4096;
       analyser.smoothingTimeConstant = 0;
       audio.createMediaStreamSource(stream).connect(analyser);
       const spectrum = new Float32Array(analyser.frequencyBinCount);
       const wave = new Float32Array(analyser.fftSize);
       const blocked = new Set<number>();
-      let pos = 0, stable = 0, lastMatch = -Infinity, previousRms = 0, previousHeard = "";
-      this.seek(steps[0].beat);
+      let stable = 0, lastMatch = -Infinity, previousRms = 0;
+      let previousHeard: string | undefined;
       const frame = (time: number) => {
         if (session.signal.aborted) return;
         analyser.getFloatFrequencyData(spectrum);
@@ -100,28 +128,35 @@ export class MicPractice {
         let energy = 0;
         for (let i = wave.length - 512; i < wave.length; i++) energy += wave[i] ** 2;
         const rms = Math.sqrt(energy / 512);
-        const expected = steps[pos].notes;
+        const expected = [...lesson.current!.notes.keys()];
         const heard = rms < 0.002 ? [] : pitches(spectrum, audio.sampleRate / analyser.fftSize, expected);
         // Require a release or a fresh attack to count a repeated note.
         if (rms > previousRms * 1.8 && rms > 0.006 && time - lastMatch > 120) blocked.clear();
         previousRms = rms;
         for (const midi of blocked) if (!heard.includes(midi)) blocked.delete(midi);
         const played = heard.filter(n => !blocked.has(n));
-        const names = heard.map(noteName).join(" + ");
-        const matches = expected.every(n => played.includes(n)) && played.every(n => expected.includes(n));
+        const names = played.map(noteName).join(" + ");
+        // Piano overtones can mask one note of an octave. Accept rolled
+        // chords too, but wait for every pitch before moving the cursor.
+        const matches = played.length > 0 && played.every(m => lesson.current!.notes.has(m));
         stable = matches ? (names === previousHeard ? stable + 1 : 1) : 0;
+        const changed = names !== previousHeard;
         previousHeard = names;
         if (stable >= 2 && time - lastMatch > 85) {
           for (const midi of heard) blocked.add(midi);
-          pos++;
-          if (pos === steps.length) return this.stop(`finished / ${pos} of ${pos} matched`);
-          this.seek(steps[pos].beat);
+          if (lesson.press(...played)) {
+            lesson.advance();
+            this.showStep(lesson);
+            if (session.signal.aborted) return;
+          } else {
+            this.highlight(lesson.remaining());
+            this.refresh();
+          }
           lastMatch = time;
           stable = 0;
+        } else if (changed) {
+          this.refresh(names);
         }
-        const target = steps[pos].notes.map(noteName).join(" + ");
-        const message = `${pos} of ${steps.length} matched / play ${target}` + (names ? ` / heard ${names}` : "");
-        if (this.feedback.textContent !== message) this.feedback.textContent = message;
         requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);

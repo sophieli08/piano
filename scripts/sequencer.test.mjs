@@ -55,5 +55,7 @@ test("community scores can still load when BitMidi fails", async t => {
 
 test("featured tracks are searchable and the chord exercise is labeled", () => {
   assert.equal(findPieces(featured, "interstellar zimmer")[0].id, "os-4315430");
+  assert.equal(findPieces(featured, "bags by clairo")[0].id, "os-5489854");
+  assert.match(findPieces(featured, "honeymoon avenue by ariana grande")[0].title, /intro only/);
   assert.match(findPieces(featured, "cigarette smoke")[0].title, /chords only/);
 });
