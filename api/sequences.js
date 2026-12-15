@@ -12,8 +12,9 @@ export default async function handler(req, res) {
 
   try {
     const response = await fetch("https://onlinesequencer.net" + path,
-      { redirect: "error", signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw new Error("source unavailable");
+      { redirect: "error", signal: AbortSignal.timeout(8000),
+        headers: { "User-Agent": "SophieLiPiano/1.0 (+https://www.sophieli.dev/piano)" } });
+    if (!response.ok) throw new Error("source status " + response.status);
     const parts = [];
     let length = 0;
     for await (const chunk of response.body) {
@@ -26,7 +27,8 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=600");
     res.setHeader("Content-Type", id ? "audio/midi" : "application/json");
     res.status(200).end(output);
-  } catch {
+  } catch (error) {
+    console.error("Sequence import failed", error.message, error.cause?.code);
     res.status(502).end();
   }
 }
