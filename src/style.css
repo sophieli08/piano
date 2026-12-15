@@ -24,7 +24,7 @@ body {
 .top { justify-content: space-between; padding: clamp(12px, 1.6vh, 24px) 0; position: relative; z-index: 4; }
 .home img { width: clamp(135px, 13vw, 184px); height: auto; display: block; }
 .home:hover img { filter: brightness(.92); }
-h1 { position: absolute; left: 50%; transform: translate(-50%, 6%); width: clamp(100px, 9vw, 135px); mix-blend-mode: multiply; }
+h1 { position: absolute; left: 50%; transform: translate(-50%, 6%); width: clamp(120px, 10.85vw, 163px); }
 h1 svg { display: block; width: 100%; }
 .load { gap: 12px; }
 a, button, input, summary { color: inherit; font: inherit; }
@@ -222,7 +222,7 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
   :root { --pad: 14px; --radius: 17px; }
   .top { padding: 12px 4px; }
   .home img { width: clamp(100px, 28vw, 140px); }
-  h1 { width: clamp(76px, 20vw, 100px); }
+  h1 { width: clamp(88px, 24vw, 120px); }
   .load { gap: 2px; }
   .load .btn { min-height: 44px; }
   .file { width: 44px; padding: 0; }
@@ -265,7 +265,7 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
   .keyboard { min-width: 1612px; }
 }
 @media (max-width: 374px) {
-  h1 { width: 64px; }
+  h1 { width: 72px; left: 45%; }
   .home img { width: 86px; }
   .song-picker summary { padding-inline: 8px; }
   .tools .btn { padding-inline: 6px; }
@@ -291,7 +291,7 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
 @media (max-height: 500px) and (orientation: landscape) {
   .top { padding-block: 2px; }
   .home img { width: 108px; }
-  .top h1 { width: 84px; }
+  .top h1 { width: 98px; }
   .score-header { flex-wrap: nowrap; padding: 4px 12px; }
   h2 { font-size: 21px; }
   .sheet { min-height: 155px; }

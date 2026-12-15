@@ -17,18 +17,29 @@
       <img src="https://www.sophieli.dev/assets/name.png" alt="" width="746" height="240">
     </a>
     <h1 aria-label="piano">
-      <svg viewBox="225 418 1417 588" aria-hidden="true">
+      <svg viewBox="225 418 1710 588" aria-hidden="true">
         <defs>
-          <!-- Map the two inks to the signature's #91afe7 and #d0d6fe, keeping the paper white. -->
-          <filter id="piano-ink" color-interpolation-filters="sRGB">
-            <feColorMatrix type="matrix" values="
-              .84615 -.71047 0 0 .86432
-              .61538 -.42201 0 0 .80663
-              .18462 -.28355 0 0 1.09893
-              0       0      0 1 0"/>
+          <!-- Use the scan for coverage only. Paint both inks in the same color space as the signature. -->
+          <filter id="piano-ink" filterUnits="userSpaceOnUse" x="225" y="418" width="1417" height="588" color-interpolation-filters="sRGB">
+            <feColorMatrix in="SourceGraphic" result="strokes" values="
+              0 0 0 0 0
+              0 0 0 0 0
+              0 0 0 0 0
+             -2.8 0 0 2.8 0"/>
+            <feColorMatrix in="SourceGraphic" result="upstrokes" values="
+              0 0 0 0 0
+              0 0 0 0 0
+              0 0 0 0 0
+              0 -4.6 0 4.5 0"/>
+            <feFlood flood-color="#91afe7" result="blue"/>
+            <feFlood flood-color="#d0d6fe"/>
+            <feComposite in2="upstrokes" operator="in"/>
+            <feComposite in2="blue" operator="over"/>
+            <feComposite in2="strokes" operator="in"/>
           </filter>
         </defs>
         <image href="%BASE_URL%piano-lettering.png" width="1818" height="1270" filter="url(#piano-ink)"/>
+        <path fill="#91afe7" d="M1812 500q13-14 23 3c13 34 92 40 78 101q-6 26-38 47c22-43 5-64-44-78l-31 159c-10 51-120 62-120 15 0-38 63-55 98-40z"/>
       </svg>
     </h1>
     <div class="load">
