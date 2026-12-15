@@ -750,4 +750,4 @@ samplesLoaded.then(() => {
 // Start with a readable score. Audio waits for a user gesture.
 const initial = libraryFinder.byId(new URLSearchParams(location.search).get("piece") ?? "");
 if (initial) void openPiece(initial);
-else void openSong({ demo: "mia-and-sebastians-theme.musicxml" });
+else void openSong({ demo: "city-of-stars.musicxml" });
