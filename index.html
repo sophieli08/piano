@@ -7,6 +7,8 @@
   <title>piano / Sophie Li</title>
   <meta name="description" content="Find sheet music by title or composer, or upload a score and watch the piano play it, at any speed. Or play it yourself with your keyboard.">
   <link rel="icon" type="image/png" sizes="32x32" href="https://www.sophieli.dev/assets/favicon-32.png">
+  <link rel="preload" as="fetch" href="%BASE_URL%songs/city-of-stars.musicxml" crossorigin>
+  <link rel="preconnect" href="https://tonejs.github.io" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital@0;1&display=swap">
@@ -101,25 +103,25 @@
       <input id="reference" type="file" accept=".mid,.midi" hidden>
       <button id="use-midi" class="link" type="button" hidden>open MIDI instead</button>
     </div>
-    <section class="stand" aria-label="music stand">
+    <section class="stand" aria-label="music stand" aria-busy="true" inert>
       <div class="score-header">
         <div class="title-row">
-          <h2 id="title" hidden></h2>
+          <h2 id="title"></h2>
           <button id="rename" class="link" type="button" hidden>rename</button>
           <button id="share" class="link" type="button" hidden>share</button>
           <button id="unshare" class="link" type="button" hidden>unpublish</button>
           <button id="forget" class="link" type="button" hidden title="remove from your songs">forget</button>
-          <p id="status" role="status">loading piano sounds…</p>
+          <p id="status" role="status">opening sheet music…</p>
           <a id="edition-source" target="_blank" rel="noopener noreferrer" hidden></a>
         </div>
-        <div class="hands" role="group" aria-label="hands" hidden>
+        <div class="hands" role="group" aria-label="hands">
           <button id="lh" class="btn left" type="button" aria-pressed="true" title="left-hand sound">left<span> hand</span></button>
           <button id="rh" class="btn right" type="button" aria-pressed="true" title="right-hand sound">right<span> hand</span></button>
         </div>
       </div>
-      <section id="sheet" class="sheet" aria-label="Sheet music" hidden></section>
+      <section id="sheet" class="sheet" aria-label="Sheet music"></section>
       <p id="practice-feedback" role="status" hidden></p>
-      <section id="transport" class="transport" aria-label="playback" hidden>
+      <section id="transport" class="transport" aria-label="playback">
         <div class="position">
           <button id="restart" class="btn" type="button" aria-label="restart" title="restart">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.5 8.5 0 1 1 1 7M4 4v6h6"/></svg>
@@ -128,7 +130,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 20 12 7 20Z"/><path d="M6 5h3v14H6zm9 0h3v14h-3z"/></svg>
           </button>
           <input id="seek" type="range" min="0" max="1000" value="0" aria-label="position">
-          <span id="time">0:00 / 0:00</span>
+          <span id="time">0:00</span>
         </div>
         <div class="tools">
           <label class="speed">speed

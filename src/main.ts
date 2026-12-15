@@ -12,6 +12,7 @@ import { renderEdition, pdfHash, publisherScore } from "./parse/edition";
 import { importPdf, isPdf } from "./parse/importPdf";
 import { checkMidi, compareMidi, describeMatch, savedReference } from "./parse/references";
 import { Player } from "./player";
+import { SheetCursor } from "./sheet";
 import { MicPractice } from "./practice";
 import type { Hand, Song } from "./types";
 
@@ -340,7 +341,7 @@ async function loadFile(file: File, options: {
   pdfProgress.hidden = !pdfUpload;
   if (pdfUpload && options.reference) offerMidi(options.reference);
   cancelPdf.hidden = false;
-  ui.status.textContent = `reading ${file.name}…`;
+  if (!stand.inert) ui.status.textContent = `reading ${file.name}…`;
   let scoreContainer: HTMLDivElement | undefined;
   let nextCursor: ScoreCursor | undefined;
   try {
@@ -358,8 +359,7 @@ async function loadFile(file: File, options: {
       nextSong = result.song;
       nextCursor = result.cursor;
     } else {
-      // OSMD is ~1.3 MB, so it's only fetched once someone opens sheet music.
-      const [{ renderScore }, { SheetCursor }] = await Promise.all([import("./parse/musicxml"), import("./sheet")]);
+      const { renderScore } = await import("./parse/musicxml");
       request.signal.throwIfAborted();
       ui.sheet.hidden = false;
       scoreContainer = document.createElement("div");
@@ -533,7 +533,11 @@ async function openSong({ demo, saved, shared }: DOMStringMap) {
       request.signal.throwIfAborted();
       await loadFile(file, { request });
     } else if (demo) {
-      const res = await fetch(`${import.meta.env.BASE_URL}songs/${demo}`, { signal: request.signal });
+      // Start the notation engine alongside the score. loadFile reuses the loaded module.
+      const [res] = await Promise.all([
+        fetch(`${import.meta.env.BASE_URL}songs/${demo}`, { signal: request.signal }),
+        import("./parse/musicxml"),
+      ]);
       if (!res.ok) throw new Error("demo unavailable");
       const file = new File([await res.blob()], demo);
       request.signal.throwIfAborted();
@@ -744,10 +748,18 @@ for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () 
 ui.play.disabled = true;
 samplesLoaded.then(() => {
   ui.play.disabled = false;
-  if (ui.status.textContent === "loading piano sounds…") ui.status.textContent = "";
 }).catch(() => { ui.status.textContent = "couldn’t load piano sounds / reload to retry"; });
 
-// Start with a readable score. Audio waits for a user gesture.
+// Keep the stand in its final position while the first score is being typeset.
+const stand = document.querySelector<HTMLElement>(".stand")!;
 const initial = libraryFinder.byId(new URLSearchParams(location.search).get("piece") ?? "");
-if (initial) void openPiece(initial);
-else void openSong({ demo: "city-of-stars.musicxml" });
+ui.title.textContent = initial?.title ?? "City of Stars";
+const opening = initial ? openPiece(initial) : openSong({ demo: "city-of-stars.musicxml" });
+void opening.finally(() => {
+  stand.inert = false;
+  stand.removeAttribute("aria-busy");
+  if (!song) {
+    ui.title.hidden = ui.transport.hidden = document.querySelector<HTMLElement>(".hands")!.hidden = true;
+    if (!ui.sheet.childElementCount) ui.sheet.hidden = true;
+  }
+});

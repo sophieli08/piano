@@ -110,6 +110,18 @@ h2 { font-size: clamp(25px, 2.3vw, 34px); font-weight: 400; color: #425d9d; line
   height: 0; flex: 1 0 auto; min-height: 190px; overflow: auto; padding: 0 10px;
   scrollbar-color: #d4ddf5 transparent; scrollbar-width: thin;
 }
+/* Keep the title, score and controls in place while the first score loads. */
+.stand[aria-busy] #title:empty { min-height: 1.18em; }
+.stand[aria-busy] .hands, .stand[aria-busy] .transport { opacity: .55; }
+.stand[aria-busy] .sheet:empty {
+  background: repeating-linear-gradient(#e5eaf8 0 1px, transparent 1px 8px) center calc(50% - 32px) / 92% 33px no-repeat,
+              repeating-linear-gradient(#e5eaf8 0 1px, transparent 1px 8px) center calc(50% + 32px) / 92% 33px no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stand .hands, .transport { transition: opacity .18s ease; }
+  .sheet > div { animation: show-score .18s ease-out; }
+  @keyframes show-score { from { opacity: 0; } }
+}
 .sheet svg { user-select: none; -webkit-user-select: none; }
 .sheet img { pointer-events: none; }
 .sheet .seek-note { cursor: pointer; pointer-events: bounding-box; }
@@ -235,7 +247,6 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
   .position, .tools { width: 100%; }
   .tools { justify-content: space-between; gap: 2px; }
   #play { width: 42px; height: 42px; }
-  #time { width: auto; }
   .tools { position: relative; }
   .loop { position: static; }
   .loop .panel { right: 50%; transform: translateX(50%); }
