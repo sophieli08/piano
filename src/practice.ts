@@ -119,7 +119,7 @@ export class Practice {
       const spectrum = new Float32Array(analyser.frequencyBinCount);
       const wave = new Float32Array(analyser.fftSize);
       const blocked = new Set<number>();
-      let stable = 0, lastMatch = -Infinity, previousRms = 0;
+      let stable = 0, lastMatch = -Infinity, recentPeak = 0;
       let previousHeard: string | undefined;
       const frame = (time: number) => {
         if (session.signal.aborted) return;
@@ -130,10 +130,10 @@ export class Practice {
         const rms = Math.sqrt(energy / 512);
         const expected = [...lesson.current!.notes.keys()];
         const heard = rms < 0.002 ? [] : pitches(spectrum, audio.sampleRate / analyser.fftSize, expected);
-        // Require a release or a fresh attack to count a repeated note.
-        if (rms > previousRms * 1.8 && rms > 0.006 && time - lastMatch > 120) blocked.clear();
-        previousRms = rms;
-        for (const midi of blocked) if (!heard.includes(midi)) blocked.delete(midi);
+        // A sustained piano note can lose its fundamental and then regain it.
+        // Re-arm it on silence or a new attack, never on one missing FFT peak.
+        if (rms < 0.002 || (rms > recentPeak * 2 && time - lastMatch > 120)) blocked.clear();
+        recentPeak = Math.max(rms, recentPeak * 0.94);
         const played = heard.filter(n => !blocked.has(n));
         const names = played.map(noteName).join(" + ");
         // Piano overtones can mask one note of an octave. Accept rolled
@@ -143,6 +143,7 @@ export class Practice {
         const changed = names !== previousHeard;
         previousHeard = names;
         if (stable >= 2 && time - lastMatch > 85) {
+          blocked.clear();
           for (const midi of heard) blocked.add(midi);
           if (lesson.press(...played)) {
             lesson.advance();
