@@ -1,6 +1,6 @@
 // Change the cache schema only when the transcription output changes.
 export const PDF_READER_VERSION = 3;
-const WORKER_BUILD = 6;
+const WORKER_BUILD = 7;
 
 export async function fingerprint(data: ArrayBuffer) {
   const digest = await crypto.subtle.digest("SHA-256", data);

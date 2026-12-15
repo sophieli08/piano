@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="only light">
   <title>piano / Sophie Li</title>
-  <meta name="description" content="Upload sheet music and watch the piano play it, at any speed. Or play it yourself with your keyboard.">
+  <meta name="description" content="Find sheet music by title or composer, or upload a score and watch the piano play it, at any speed. Or play it yourself with your keyboard.">
   <link rel="icon" type="image/png" sizes="32x32" href="https://www.sophieli.dev/assets/favicon-32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,27 +24,33 @@
         <span>upload<span class="long"> sheet music</span></span>
       </label>
       <details id="songs" class="song-picker">
-        <summary class="btn" aria-label="Choose a song">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h12M3 10h9M3 15h5m9 2V7l4 1.5"/><ellipse cx="14" cy="17.5" rx="3" ry="2.5"/></svg>
-          songs
+        <summary class="btn" aria-label="Search or choose a song">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+          <span><span class="long">find </span>music</span>
         </summary>
         <div class="panel song-panel">
-          <div role="group" aria-labelledby="demos-label">
-            <p id="demos-label">sheet music</p>
-            <button type="button" data-demo="city-of-stars.musicxml">city of stars</button>
-            <button type="button" data-demo="waltz-in-a-minor.musicxml">waltz in a minor</button>
-            <button type="button" data-demo="mia-and-sebastians-theme.musicxml">mia + sebastian’s theme</button>
-            <button type="button" data-demo="liszt">liebestraum no. 3 <small>mfiles</small></button>
-            <button type="button" data-demo="ode-to-joy.musicxml">ode to joy</button>
-            <button type="button" data-demo="ode-to-joy.mid">ode to joy <small>MIDI</small></button>
+          <div class="search-bar">
+            <input type="search" id="find-piece" aria-label="Search by title or composer" placeholder="title or composer" maxlength="100" autocomplete="off" spellcheck="false">
           </div>
-          <div id="shared-songs" role="group" aria-labelledby="shared-label" hidden>
-            <p id="shared-label">shared songs</p>
-            <div id="shared"></div>
-          </div>
-          <div id="saved-songs" role="group" aria-labelledby="saved-label" hidden>
-            <p id="saved-label">your songs (saved in this browser)</p>
-            <div id="mine"></div>
+          <div id="results" hidden></div>
+          <div id="collections">
+            <div role="group" aria-labelledby="demos-label">
+              <p id="demos-label">sheet music</p>
+              <button type="button" data-demo="city-of-stars.musicxml">city of stars</button>
+              <button type="button" data-demo="waltz-in-a-minor.musicxml">waltz in a minor</button>
+              <button type="button" data-demo="mia-and-sebastians-theme.musicxml">mia + sebastian’s theme</button>
+              <button type="button" data-demo="liszt">liebestraum no. 3 <small>mfiles</small></button>
+              <button type="button" data-demo="ode-to-joy.musicxml">ode to joy</button>
+              <button type="button" data-demo="ode-to-joy.mid">ode to joy <small>MIDI</small></button>
+            </div>
+            <div id="shared-songs" role="group" aria-labelledby="shared-label" hidden>
+              <p id="shared-label">shared songs</p>
+              <div id="shared"></div>
+            </div>
+            <div id="saved-songs" role="group" aria-labelledby="saved-label" hidden>
+              <p id="saved-label">your songs (saved in this browser)</p>
+              <div id="mine"></div>
+            </div>
           </div>
         </div>
       </details>
@@ -63,6 +69,7 @@
     <div id="pdf-progress" hidden>
       <span id="pdf-message" role="status"></span>
       <a id="midi-source" target="_blank" rel="noopener noreferrer" hidden></a>
+      <button id="find-edition" type="button" class="link" hidden>find a free edition</button>
       <button id="cancel-pdf" class="link" type="button">cancel</button>
       <button id="difference" class="link" type="button" hidden>first difference</button>
       <button id="add-midi" class="link" type="button" hidden>add MIDI</button>
@@ -78,6 +85,7 @@
           <button id="unshare" class="link" type="button" hidden>unpublish</button>
           <button id="forget" class="link" type="button" hidden title="remove from your songs">forget</button>
           <p id="status" role="status">loading piano sounds…</p>
+          <a id="edition-source" target="_blank" rel="noopener noreferrer" hidden></a>
         </div>
         <div class="hands" role="group" aria-label="hands" hidden>
           <button id="lh" class="btn left" type="button" aria-pressed="true" title="left-hand sound">left<span> hand</span></button>

@@ -35,7 +35,7 @@ export class ComputerKeys {
 
   private typing(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
-    return e.metaKey || e.ctrlKey || e.altKey || t.matches("input[type=text], input[type=number], textarea, select");
+    return e.metaKey || e.ctrlKey || e.altKey || t.matches("input[type=text], input[type=search], input[type=number], textarea, select");
   }
 
   private down(e: KeyboardEvent) {

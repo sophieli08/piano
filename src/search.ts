@@ -1,0 +1,95 @@
+import { normalize } from "./parse/signature.ts";
+
+export interface Piece {
+  source: string;
+  id: string;
+  title: string;
+  composer: string;
+  sheet: boolean;
+}
+
+function words(text: string) {
+  return normalize(text).replace(/\band\b/g, " ").replace(/([a-z])([0-9])/g, "$1 $2").replace(/([0-9])([a-z])/g, "$1 $2")
+    .replace(/\b(?:no|number)\b/g, "").replace(/\bopus\b/g, "op").split(/ +/).filter(Boolean);
+}
+
+export function scanHint(name: string) {
+  return name.replace(/\.pdf$/i, "").replace(/^(?:IMSLP\d+[-_ ]+)?(?:PMLP\d+[-_ ]+)?/i, "")
+    .replace(/^[A-Z](?=[A-Z][a-z])/, "").replace(/(?:[_ -]+[A-Z]{2,4})+$/, "")
+    .replace(/[_-]+/g, " ").trim();
+}
+
+// All terms must be present. Keep number matches exact so Op. 38 never
+// becomes Op. 380 and a search for No. 2 does not bring back No. 20.
+export function findPieces(entries: Piece[], query: string) {
+  const terms = words(query);
+  if (!terms.length) return [];
+  return entries.flatMap(piece => {
+    const title = words(piece.title);
+    const all = title.concat(words(piece.composer));
+    let rank = piece.sheet ? 10 : 0;
+    for (const term of terms) {
+      if (title.includes(term)) rank += 2;
+      else if (all.includes(term)) rank++;
+      else if (/^\d+$/.test(term) || !all.some(w => w.startsWith(term))) return [];
+    }
+    if (piece.source === "PianoBit" && piece.sheet) rank++;
+    return [{ piece, rank }];
+  }).sort((a,b) => b.rank - a.rank || a.piece.title.localeCompare(b.piece.title, "en", {numeric:true}))
+    .map(r => r.piece);
+}
+
+const bit = "https://pianobit.app";
+const solo = "https://pianosoloist.app";
+const midi = "https://bitmidi.com";
+
+export function locationFor(piece: Piece) {
+  const { source, id, sheet } = piece;
+  if (source === "Piano Soloist")
+    return { page: solo + "/songs/" + id, score: solo + "/library/" + id + ".mxl" };
+  if (source === "PianoBit")
+    return { page: bit + "/song/" + id, score: sheet ? bit + "/songs/xml/" + id + ".mxl" : undefined,
+      performance: bit + "/songs/midi/" + id + ".mid" };
+  return { page: midi + "/uploads/" + id + ".mid", performance: midi + "/uploads/" + id + ".mid" };
+}
+
+function online(url: string, signal: AbortSignal) {
+  return fetch(url, { credentials: "omit", referrerPolicy: "no-referrer",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) });
+}
+
+// Only explicit searches go to the wider MIDI library. The local catalog
+// and PDF filename suggestions require no search request.
+export async function searchMidi(query: string, signal: AbortSignal) {
+  const r = await online(midi + "/api/midi/search?q=" + encodeURIComponent(query), signal);
+  if (!r.ok) throw new Error("search failed");
+  const hits: { name: string; downloadUrl: string }[] = (await r.json()).result.results;
+  const tracks = hits.flatMap(hit => {
+    const id = /^\/uploads\/(\d+)\.mid$/.exec(hit.downloadUrl)?.[1];
+    if (!id || typeof hit.name !== "string") return [];
+    return [{ id, title: hit.name.replace(/\.midi?$/i, "").replace(/&/g, "+").replace(/[–—]/g, "-"),
+      composer: "", sheet: false, source: "BitMidi" }];
+  });
+  return findPieces(tracks, query);
+}
+
+async function getFile(url: string, signal: AbortSignal) {
+  const r = await online(url, signal);
+  const limit = 5_000_000;
+  if (!r.ok || Number(r.headers.get("content-length")) > limit) throw new Error("file unavailable");
+  const data = await r.arrayBuffer();
+  const magic = new DataView(data).getUint32(0);
+  if (data.byteLength > limit || magic !== (url.endsWith(".mid") ? 0x4d546864 : 0x504b0304))
+    throw new Error("invalid score");
+  return new File([data], url.split("/").at(-1)!);
+}
+
+export async function downloadPiece(piece: Piece, signal: AbortSignal) {
+  const { score, performance, page } = locationFor(piece);
+  const [sheet, audio] = await Promise.all([score, performance].map(
+    url => url ? getFile(url, signal).catch(() => undefined) : undefined));
+  signal.throwIfAborted();
+  const file = sheet ?? audio;
+  if (!file) throw new Error("edition unavailable");
+  return { file, page, audio: sheet && audio };
+}

@@ -4,7 +4,9 @@ import { ComputerKeys } from "./computerKeys";
 import { Keyboard } from "./keyboard";
 import { type SavedSong, forgetSong, getSong, listSongs, saveSong } from "./library";
 import { noteName } from "./noteNames";
-import { parseMidi } from "./parse/midi";
+import { finder } from "./finder";
+import { downloadPiece, scanHint, type Piece } from "./search";
+import { pairPerformance, parseMidi } from "./parse/midi";
 import { PDF_READER_VERSION } from "./parse/pdf";
 import { sharedList, sharedFile, unlockPublishing, publish, removeShared } from "./shared";
 import { renderEdition, pdfHash, publisherScore } from "./parse/edition";
@@ -252,10 +254,13 @@ function beginLoad() {
   currentLoad?.abort();
   currentLoad = new AbortController();
   pdfProgress.hidden = addMidi.hidden = useMidi.hidden = midiSource.hidden = difference.hidden = true;
+  findEdition.hidden = true;
   useMidi.onclick = null;
   referenceInput.onchange = null;
   return currentLoad;
 }
+const findEdition = $("find-edition");
+const source = $<HTMLAnchorElement>("edition-source");
 const pdfProgress = $("pdf-progress");
 const pdfMessage = $("pdf-message");
 const midiSource = $<HTMLAnchorElement>("midi-source");
@@ -322,8 +327,13 @@ cancelPdf.addEventListener("click", () => {
 });
 
 /** Load a file. Uploads (`save`) are also remembered under "your songs". */
-async function loadFile(file: File, options: { title?: string; shared?: string; reference?: File; save?: boolean; saved?: SavedSong; request?: AbortController } = {}) {
+async function loadFile(file: File, options: {
+  catalog?: { piece: Piece; page: string; audio?: File };
+  title?: string; shared?: string; reference?: File; save?: boolean; saved?: SavedSong; request?: AbortController;
+} = {}) {
   const { save, saved, request = beginLoad() } = options;
+  const catalog = options.catalog;
+  let paired = false;
   const libraryName = saved?.name ?? file.name;
   const pdfUpload = isPdf(file) || !!saved?.pdfHash || /\.pdf$/i.test(libraryName);
   practice.stop();
@@ -357,8 +367,11 @@ async function loadFile(file: File, options: { title?: string; shared?: string; 
       scoreContainer = document.createElement("div");
       ui.sheet.append(scoreContainer);
       const result = await parseMusicXml(playable, scoreContainer);
-      nextSong = result.song;
-      nextCursor = new SheetCursor(ui.sheet, result.osmd, result.noteBeats, seekPrinted);
+      const performance = catalog?.audio && await pairPerformance(result.song, catalog.audio).catch(() => undefined);
+      paired = !!performance;
+      nextSong = performance?.song ?? result.song;
+      nextCursor = new SheetCursor(ui.sheet, result.osmd, result.noteBeats,
+        beats => seekPrinted(performance ? beats.map(performance.toTime) : beats));
     }
     request.signal.throwIfAborted();
     if (!nextSong.notes.length) throw new Error("no notes found");
@@ -408,6 +421,17 @@ async function loadFile(file: File, options: { title?: string; shared?: string; 
     document.querySelector<HTMLElement>(".hands")!.hidden = false;
     ui.sheet.scrollTo(0, 0);
     ui.status.textContent = `${song.notes.length} notes / ${song.bpm} bpm`;
+    const currentUrl = new URL(location.href);
+    if (catalog && catalog.piece.source !== "BitMidi") currentUrl.searchParams.set("piece", catalog.piece.id);
+    else currentUrl.searchParams.delete("piece");
+    if (currentUrl.href !== location.href) history.replaceState(history.state, "", currentUrl);
+    source.hidden = !catalog;
+    if (catalog) {
+      source.href = catalog.page;
+      source.textContent = catalog.piece.source + " ↗";
+      const format = paired ? "MIDI playback" : nextCursor ? "sheet playback" : "MIDI only";
+      ui.status.textContent = [catalog.piece.composer, format, song.notes.length + " notes"].filter(Boolean).join(" / ");
+    }
     if (save && !record) ui.status.textContent += " / couldn’t save in this browser";
     if (pdf?.edition) {
       pdfMessage.textContent = "original PDF / matching MIDI from mfiles";
@@ -454,7 +478,11 @@ async function loadFile(file: File, options: { title?: string; shared?: string; 
     const reason = err instanceof Error ? err.message : String(err);
     ui.status.textContent = `couldn't read ${file.name} (${reason})`;
     if (pdfUpload) {
-      pdfMessage.textContent = ui.status.textContent;
+      ui.status.textContent = "";
+      pdfMessage.textContent = /insufficient memory|allocat|outofmemory|scan too large|memory access/i.test(reason)
+        ? "this scan is too large to read here." : "couldn’t read this PDF / " + reason;
+      findEdition.hidden = false;
+      findEdition.onclick = () => libraryFinder.suggest(scanHint(file.name));
       cancelPdf.hidden = true;
     }
   } finally {
@@ -521,8 +549,23 @@ async function openSong({ demo, saved, shared }: DOMStringMap) {
   }
 }
 
+async function openPiece(piece: Piece) {
+  dismissSongs();
+  if (piece.source === "library") return openSong({ demo: piece.id });
+  const request = beginLoad();
+  ui.status.textContent = "opening " + piece.title + "…";
+  try {
+    const { file, page, audio } = await downloadPiece(piece, request.signal);
+    request.signal.throwIfAborted();
+    await loadFile(file, { request, title: piece.title, catalog: { piece, page, audio } });
+  } catch {
+    if (!request.signal.aborted) ui.status.textContent = "couldn’t download this edition / try another result";
+  }
+}
+
+const libraryFinder = finder(ui.songs, openPiece);
 ui.songs.addEventListener("click", (event) => {
-  const choice = (event.target as HTMLElement).closest<HTMLButtonElement>("button");
+  const choice = (event.target as HTMLElement).closest<HTMLButtonElement>("#collections button");
   if (!choice) return;
   dismissSongs();
   void openSong(choice.dataset);
@@ -548,8 +591,9 @@ ui.songs.addEventListener("keydown", (event) => {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
   event.preventDefault();
   ui.songs.open = true;
-  const choices = [...ui.songs.querySelectorAll("button")];
-  const index = choices.indexOf(document.activeElement as HTMLButtonElement);
+  const choices = [...ui.songs.querySelectorAll<HTMLElement>("input, button:enabled")]
+    .filter(item => item.getClientRects().length);
+  const index = choices.indexOf(document.activeElement as HTMLElement);
   const next = event.key === "ArrowDown" ? (index + 1) % choices.length : Math.max(0, index) - 1;
   choices.at(next)?.focus();
 });
@@ -700,4 +744,6 @@ samplesLoaded.then(() => {
 }).catch(() => { ui.status.textContent = "couldn’t load piano sounds / reload to retry"; });
 
 // Start with a readable score. Audio waits for a user gesture.
-void openSong({ demo: "mia-and-sebastians-theme.musicxml" });
+const initial = libraryFinder.byId(new URLSearchParams(location.search).get("piece") ?? "");
+if (initial) void openPiece(initial);
+else void openSong({ demo: "mia-and-sebastians-theme.musicxml" });

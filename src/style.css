@@ -58,13 +58,24 @@ summary::-webkit-details-marker { display: none; }
   border-radius: 16px; padding: 8px; background: white;
   box-shadow: 0 10px 32px #47568b20, 0 2px 6px #47568b0b;
 }
-.song-panel { top: calc(100% + 8px); bottom: auto; width: 285px; max-height: min(62dvh, 400px); overflow: auto; }
+.song-panel { top: calc(100% + 8px); bottom: auto; width: 374px; max-width: calc(100vw - 40px); max-height: min(68dvh, 490px); overflow: auto; overscroll-behavior: contain; padding-top: 0; }
 .song-panel p { font-size: 15px; font-style: italic; color: var(--muted); padding: 6px 12px 4px; }
 .song-panel button, .settings label {
   display: flex; align-items: center; width: 100%; text-align: left; gap: 10px;
   padding: 8px 12px; min-height: 42px; border-radius: 9px; overflow-wrap: anywhere;
 }
 .song-panel small { font: 11px system-ui; background: #eff2ff; padding: 2px 6px; border-radius: 4px; }
+.search-bar { position: sticky; top: 0; padding: 10px 2px 6px; background: white; z-index: 1; }
+#find-piece {
+  cursor: text; border: 0; border-radius: 12px; padding: 10px 14px; width: 100%;
+  background: #f2f5ff; font-size: 18px; color: #405ba6;
+}
+#find-piece::placeholder { color: var(--muted); }
+#results button { justify-content: space-between; line-height: 1.2; color: #425d9d; }
+#results span span { display: block; color: var(--muted); font-size: 14px; margin-top: 3px; }
+#results .search-more { font-style: italic; background: #f6f5ff; margin-top: 5px; }
+.song-panel button:focus-visible { outline-offset: -2px; }
+#edition-source { font-size: 15px; }
 #saved-songs { margin-top: 10px; }
 .link { text-decoration: underline; text-underline-offset: 3px; font-size: 16px; }
 #pdf-progress, #practice-feedback { padding: 10px; text-align: center; }
@@ -213,7 +224,8 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
   .load { gap: 2px; }
   .load .btn { min-height: 44px; }
   .file { width: 44px; padding: 0; }
-  .file span, .song-picker summary svg { display: none; }
+  .file span, .song-picker summary::after { display: none; }
+  .song-picker summary svg { width: 16px; }
   .song-picker summary { padding: 0 12px; min-height: 38px; gap: 4px; }
   .score-header { padding: 16px 16px 6px; flex-wrap: wrap; gap: 8px; }
   .sheet { padding: 0; }

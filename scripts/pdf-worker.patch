@@ -33,7 +33,19 @@
      // Constructed by pdf.js with `new`; see the factory above.
      CanvasFactory: OffscreenCanvasFactory as never,
    }).promise;
-@@ -93,7 +98,11 @@
+@@ -81,8 +86,9 @@
+     const unscaled = page.getViewport({ scale: 1 });
+     let scale = DPI / 72;
+     const pixels = unscaled.width * scale * unscaled.height * scale;
+-    if (pixels > MAX_PIXELS) {
+-      scale *= Math.sqrt(MAX_PIXELS / pixels);
++    const budget = MAX_PIXELS / pdf.numPages;
++    if (pixels > budget) {
++      scale *= Math.sqrt(budget / pixels);
+     }
+     const viewport = page.getViewport({ scale });
+
+@@ -93,7 +99,11 @@
 
      pages.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
      maxWidth = Math.max(maxWidth, canvas.width);
@@ -45,7 +57,7 @@
    if (pages.length === 0) throw new Error("The PDF has no pages");
 
    // Stack the pages vertically into a single image, as the CLI does.
-@@ -125,43 +134,96 @@
+@@ -125,43 +135,110 @@
  async function loadModels(onProgress: (msg: string, pct?: number) => void) {
    const urls = getModelUrls();
 
@@ -109,53 +121,67 @@
 +    }).promise;
 +    let musicxml = null;
 +    try {
-+      if (type === "edition") {
-+        // Keep the original engraving when the publisher supplies playback.
++      try {
++        if (type === "edition") {
++          // Keep the original engraving when the publisher supplies playback.
++          const pages = [];
++          for (let i = 1; i <= pdf.numPages; i++) {
++            const page = await pdf.getPage(i);
++            const viewport = page.getViewport({ scale: 3 });
++            const canvas = new OffscreenCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
++            await page.render({ canvasContext: canvas.getContext("2d"), viewport } as any).promise;
++            const { items } = await page.getTextContent({ disableNormalization: true });
++            const heads = items.flatMap(item => {
++              if (!("str" in item)) return [];
++              const chars = [...item.str];
++              return chars.flatMap((c, index) => "œ˙w".includes(c)
++                ? [[item.transform[4] + item.width * index / chars.length + 3, item.transform[5]]] : []);
++            });
++            pages.push({ image: await canvas.convertToBlob(), heads });
++            page.cleanup();
++          }
++          post({ type: "edition", pages });
++          return;
++        }
++        const metadata = await pdf.getMetadata().catch(() => null);
++        const title = (metadata?.info as { Title?: string })?.Title;
++        if (typeof title === "string" && title.trim()) {
++          post({ type: "title", title: title.slice(0, 150) });
++        }
++        const attachments = await pdf.getAttachments();
++        const midi = Object.values(attachments ?? {}).find(f => /\.midi?$/i.test(f.filename));
++        if (midi) post({ type: "attachment", name: midi.filename, bytes: midi.content });
++        const names = Object.fromEntries(Object.entries(pdfjs.OPS).map(([key, id]) => [id, key]));
 +        const pages = [];
 +        for (let i = 1; i <= pdf.numPages; i++) {
 +          const page = await pdf.getPage(i);
-+          const viewport = page.getViewport({ scale: 3 });
-+          const canvas = new OffscreenCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
-+          await page.render({ canvasContext: canvas.getContext("2d"), viewport } as any).promise;
-+          const { items } = await page.getTextContent({ disableNormalization: true });
-+          const heads = items.flatMap(item => {
-+            if (!("str" in item)) return [];
-+            const chars = [...item.str];
-+            return chars.flatMap((c, index) => "œ˙w".includes(c)
-+              ? [[item.transform[4] + item.width * index / chars.length + 3, item.transform[5]]] : []);
-+          });
-+          pages.push({ image: await canvas.convertToBlob(), heads });
++          const { items: text } = await page.getTextContent({ disableNormalization: true });
++          const symbols = new Set(text.map(t => "str" in t ? t.str : ""));
++          grandStaff ||= (symbols.has("&") && symbols.has("?") && symbols.has("œ")) ||
++            (symbols.has("\ue19e") && symbols.has("\ue19c"));
++          if (!text.some(t => "str" in t && (t.str === "\ue19e" || t.str === "œ"))) break;
++          const list = await page.getOperatorList();
++          const ops = list.fnArray.map((n, j) => [names[n], list.argsArray[j]]);
++          pages.push({ text, ops });
 +          page.cleanup();
 +        }
-+        post({ type: "edition", pages });
-+        return;
++        if (pages.length === pdf.numPages) musicxml = readEngraved(pages);
++      } catch (error) {
++        if (type === "edition") throw error;
++        console.debug("Falling back to optical music recognition", error);
 +      }
-+      const metadata = await pdf.getMetadata().catch(() => null);
-+      const title = (metadata?.info as { Title?: string })?.Title;
-+      if (typeof title === "string" && title.trim()) {
-+        post({ type: "title", title: title.slice(0, 150) });
++      // OpenCV processes the entire stack at a fixed width. Avoid loading
++      // models if even that first pass needs an oversized combined image.
++      if (!musicxml && pdf.numPages > 1) {
++        let pixels = 0;
++        for (let i = 1; i <= pdf.numPages; i++) {
++          const page = await pdf.getPage(i);
++          const box = page.getViewport({ scale: 1 });
++          pixels += 1920 * 1920 * box.height / box.width;
++          page.cleanup();
++          if (pixels > MAX_PIXELS) throw new Error("scan too large");
++        }
 +      }
-+      const attachments = await pdf.getAttachments();
-+      const midi = Object.values(attachments ?? {}).find(f => /\.midi?$/i.test(f.filename));
-+      if (midi) post({ type: "attachment", name: midi.filename, bytes: midi.content });
-+      const names = Object.fromEntries(Object.entries(pdfjs.OPS).map(([key, id]) => [id, key]));
-+      const pages = [];
-+      for (let i = 1; i <= pdf.numPages; i++) {
-+        const page = await pdf.getPage(i);
-+        const { items: text } = await page.getTextContent({ disableNormalization: true });
-+        const symbols = new Set(text.map(t => "str" in t ? t.str : ""));
-+        grandStaff ||= (symbols.has("&") && symbols.has("?") && symbols.has("œ")) ||
-+          (symbols.has("\ue19e") && symbols.has("\ue19c"));
-+        if (!text.some(t => "str" in t && (t.str === "\ue19e" || t.str === "œ"))) break;
-+        const list = await page.getOperatorList();
-+        const ops = list.fnArray.map((n, j) => [names[n], list.argsArray[j]]);
-+        pages.push({ text, ops });
-+        page.cleanup();
-+      }
-+      if (pages.length === pdf.numPages) musicxml = readEngraved(pages);
-+    } catch (error) {
-+      if (type === "edition") throw error;
-+      console.debug("Falling back to optical music recognition", error);
 +    } finally {
 +      await pdf.destroy();
 +    }
@@ -170,7 +196,7 @@
      post({ type: "cv_ready" });
      return;
    }
-@@ -180,19 +242,20 @@
+@@ -180,19 +257,20 @@
      const onProgress = (message: string) => post({ type: "progress", message });
 
      const image = await renderPdf(data.pdfData, onProgress);

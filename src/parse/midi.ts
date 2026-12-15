@@ -1,3 +1,4 @@
+import { compareNotes } from "./compare";
 import { Midi } from "@tonejs/midi";
 import { pedalRelease } from "./pedal";
 import type { Hand, NoteEvent, Song } from "../types";
@@ -40,4 +41,21 @@ export function midiSong(midi: Midi, name: string, notation = false): Song {
 
 export async function parseMidi(file: File, notation = false) {
   return midiSong(new Midi(await file.arrayBuffer()), file.name, notation);
+}
+
+// Publisher-paired editions use MIDI for the performance. Project each
+// printed beat onto its tempo map for both scrolling and click-to-seek.
+export async function pairPerformance(score: Song, file: File) {
+  const midi = new Midi(await file.arrayBuffer());
+  const printed = midiSong(midi, file.name, true);
+  const match = compareNotes(score.notes, printed.notes);
+  // Small ornament and articulation differences are common. This is a
+  // synchronization test only, never a claim of note-for-note agreement.
+  if (match.ratio < 0.98 || Math.abs(score.length - printed.length) > 4) return;
+  const song = midiSong(midi, file.name);
+  const offset = printed.notes[0].start - score.notes[0].start;
+  const toTime = (beat: number) => Math.min(song.length, midi.header.ticksToSeconds(
+    Math.max(0, beat + offset) * midi.header.ppq) * song.bpm / 60);
+  song.cursorBeats = score.cursorBeats?.map(toTime);
+  return { song, toTime };
 }
