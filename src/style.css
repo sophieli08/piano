@@ -26,6 +26,7 @@ body {
 .home:hover img { filter: brightness(.92); }
 h1 { position: absolute; left: 50%; transform: translate(-50%, 6%); width: clamp(120px, 10.85vw, 163px); }
 h1 svg { display: block; width: 100%; }
+.back { display: none; }
 .load { gap: 12px; }
 a, button, input, summary { color: inherit; font: inherit; }
 a { text-underline-offset: 3px; text-decoration-color: #c6d1ee; }
@@ -230,7 +231,7 @@ input[type=range]::-moz-range-thumb { background: #7896db; border: none; border-
 
 .keyboard-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; scrollbar-width: none; }
 .keyboard-scroll::-webkit-scrollbar { display: none; }
-footer { justify-content: space-between; padding: 8px 0; color: var(--muted); font-size: 15px; }
+footer { justify-content: flex-end; padding: 8px 0; color: var(--muted); font-size: 15px; }
 .shortcuts { margin-right: -10px; }
 .shortcuts .panel { padding: 14px 18px; }
 .shortcuts p { display: flex; justify-content: space-between; gap: 18px; line-height: 2; }
@@ -247,9 +248,7 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
 @media (max-width: 800px) {
   :root { --pad: 14px; --radius: 17px; }
   .top { padding: 12px 4px; }
-  .home img { width: clamp(100px, 28vw, 140px); }
-  h1 { width: clamp(88px, 24vw, 120px); }
-  .load { gap: 2px; }
+  .load { gap: 8px; }
   .load .btn { min-height: 44px; }
   .file { width: 44px; padding: 0; }
   .file span, .song-picker summary::after { display: none; }
@@ -268,13 +267,11 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
   .speed input { width: clamp(55px, 16vw, 95px); }
   .options { gap: 4px; }
   .now { font-size: 16px; }
-  .shortcuts { display: none; }
-  footer { justify-content: center; text-align: center; text-wrap: balance; padding-block: 12px; font-size: 14px; }
+  footer { display: none; }
 }
 @media (max-width: 540px) {
   :root { --pad: 10px; }
   .top { padding: 9px 2px; }
-  h1 { left: 47%; }
   .hands { gap: 6px; }
   .hands .btn { min-height: 38px; }
   .score-header { gap: 5px; }
@@ -289,8 +286,6 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
   .keyboard { min-width: 1612px; }
 }
 @media (max-width: 374px) {
-  h1 { width: 72px; left: 45%; }
-  .home img { width: 86px; }
   .song-picker summary { padding-inline: 8px; }
   .tools .btn { padding-inline: 6px; }
   .speed { font-size: 0; gap: 4px; }
@@ -322,13 +317,27 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
   .transport { flex-direction: row; gap: 10px; }
   .position, .tools { width: auto; }
   .tools { gap: 4px; }
-  .loop svg, .shortcuts { display: none; }
+  .loop svg, footer { display: none; }
   .loop .panel { right: 0; transform: none; }
   .speed { font-size: 0; gap: 5px; }
   #speedLabel { font-size: 15px; }
   .speed input { width: 55px; }
   .position { gap: 3px; }
   .tools .btn { padding: 0 8px; }
+}
+/* On phones the title is the way back to the portfolio, so the signature makes room for it. */
+@media (max-width: 800px), (max-width: 1020px) and (max-height: 500px) and (orientation: landscape) {
+  .home, h1 svg { display: none; }
+  .top h1 { position: static; transform: none; width: auto; }
+  .back {
+    display: flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 12px;
+    font-size: 30px; font-weight: 400; line-height: 1; color: #425d9d; text-decoration: none; border-radius: 9px;
+  }
+}
+@media (max-width: 800px) and (orientation: portrait) {
+  .transport { gap: 8px; padding-block: 10px 8px; }
+  .piano-wrap { margin-top: 8px; }
+  .options { margin-bottom: 6px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .keyboard-scroll { scroll-behavior: smooth; }
