@@ -325,14 +325,12 @@ kbd { font: 12px/2.5 ui-monospace, monospace; color: var(--ink); }
   .position { gap: 3px; }
   .tools .btn { padding: 0 8px; }
 }
-/* On phones the title is the way back to the portfolio, so the signature makes room for it. */
+/* On phones the lettering is the way back to the portfolio, so the signature makes room for it. */
 @media (max-width: 800px), (max-width: 1020px) and (max-height: 500px) and (orientation: landscape) {
-  .home, h1 svg { display: none; }
-  .top h1 { position: static; transform: none; width: auto; }
-  .back {
-    display: flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 12px;
-    font-size: 30px; font-weight: 400; line-height: 1; color: #425d9d; text-decoration: none; border-radius: 9px;
-  }
+  .home { display: none; }
+  .top h1 { position: relative; left: auto; transform: translateY(6%); width: 112px; margin-left: 8px; }
+  /* the link covers the lettering; its own word stays invisible */
+  .back { display: block; position: absolute; inset: -4px -8px; overflow: hidden; color: transparent; text-decoration: none; border-radius: 9px; }
 }
 @media (max-width: 800px) and (orientation: portrait) {
   .transport { gap: 8px; padding-block: 10px 8px; }
